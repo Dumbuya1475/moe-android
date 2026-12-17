@@ -1,0 +1,118 @@
+<resources>
+    <string name="app_name">MOE</string>
+    <string name="brand_wordmark">MOE</string>
+
+    <!-- Onboarding / Splash -->
+    <string name="action_skip">Skip</string>
+    <string name="action_next">Next</string>
+    <string name="action_back">Back</string>
+    <string name="splash_one_title">Read, Listen &amp; Enjoy</string>
+    <string name="splash_two_title">Welcome!!!</string>
+    <string name="splash_subtitle">Get access to fun and inspiring stories &amp; audiobooks that build on soft skills, values, reading and numeracy on a weekly basis</string>
+    <string name="cd_hero_illustration">MiTicha the learning robot and Leo the lion cub wearing glasses</string>
+    <string name="cd_previous_page">Previous onboarding slide</string>
+    <string name="cd_next_page">Next onboarding slide</string>
+
+    <!-- Parent Home -->
+    <string name="parent_welcome_title">Welcome parent</string>
+    <string name="parent_welcome_empty_subtitle">Add and manage your child profile</string>
+    <string name="parent_welcome_active_subtitle">Learn to read, explore stories, and stay safe online</string>
+    <string name="section_profile">Profile</string>
+    <string name="section_recently_added_profile">Recently added profile</string>
+    <string name="section_explore_stories">Explore some stories</string>
+    <string name="section_recently_viewed">Recently View</string>
+    <string name="action_add_child_plus">Add child +</string>
+    <string name="action_add_child">Add child</string>
+    <string name="action_show_all">Show All</string>
+    <string name="action_view_all">View All</string>
+    <string name="action_open_child_view">Open Child Mode</string>
+    <string name="action_switch_to_child">Switch to Child Side</string>
+    <string name="action_switch_to_parent">Switch to Parent Side</string>
+    <string name="cd_menu">Open navigation menu</string>
+    <string name="cd_add_child_photo">Pick profile picture</string>
+    <string name="cd_child_avatar">Profile picture for %1$s</string>
+
+    <!-- Parent Bottom Navigation -->
+    <string name="nav_home">Home</string>
+    <string name="nav_stories">Book Store</string>
+    <string name="nav_profiles">Profiles</string>
+    <string name="nav_saved">Bookmark</string>
+
+    <!-- Book Store -->
+    <string name="book_store_title">Book Store</string>
+    <string name="tab_buy_books">Buy Books</string>
+    <string name="tab_bookmark">Bookmark</string>
+    <string name="section_recommended">Recommended</string>
+    <string name="section_folktales_heritage">Folktales &amp; Heritage</string>
+    <string name="section_fun_family">Fun &amp; Family</string>
+    <string name="section_science_adventures">Science &amp; Adventures</string>
+    <string name="bookmark_empty_message">No book has been bookmarked\ntap to add</string>
+    <string name="cd_add_book_from_empty">Browse books to bookmark</string>
+
+    <!-- Add Child Screen -->
+    <string name="add_child_heading">Your child profile</string>
+    <string name="add_child_preview_placeholder">Child\u2019s name</string>
+    <string name="add_child_preview_meta">%1$d years old   Class %2$d</string>
+    <string name="label_child_name">Enter child\u2019s name</string>
+    <string name="hint_child_name">e.g. Mohamed Super Dumbuya</string>
+    <string name="label_child_age">How old is your child</string>
+    <string name="chip_age_format">Age %1$d</string>
+    <string name="label_child_class">Select class level</string>
+    <string name="chip_class_format">Class %1$d</string>
+    <string name="label_profile_picture">Add profile picture</string>
+    <string name="btn_save_profile">Save Profile</string>
+    <string name="error_child_name_required">Please enter your child\u2019s name before saving.</string>
+
+    <!-- Profiles Tab -->
+    <string name="profiles_empty_title">No child profiles yet</string>
+    <string name="profiles_empty_subtitle">Create a profile to tailor reading level and track stories.</string>
+    <string name="action_delete_profile">Remove profile</string>
+
+    <!-- Child Side -->
+    <string name="child_welcome_title">Welcome to Our App</string>
+    <string name="child_welcome_subtitle">Learn to read, explore stories, and stay safe online</string>
+    <string name="section_start_learning">Start Learning</string>
+    <string name="section_continue_learning">Continue Learning</string>
+    <string name="section_pick_story">Pick a story</string>
+    <string name="tile_reading_corner">Reading Corner</string>
+    <string name="tile_reading_corner_sub">%1$d Books</string>
+    <string name="tile_word_games">Word Games</string>
+    <string name="tile_word_games_sub">Play &amp; Win</string>
+    <string name="tile_media_detective">Media Detective</string>
+    <string name="tile_media_detective_sub">Level %1$d</string>
+    <string name="tile_ask_miticha">Ask MiTicha</string>
+    <string name="tile_ask_miticha_sub">AI Buddy</string>
+    <string name="continue_reading_subtitle">Pick up where you left off</string>
+    <string name="btn_continue_reading">Continue Reading</string>
+    <string name="storybook_library_title">Storybook Library</string>
+    <string name="child_nav_library">Library</string>
+    <string name="child_nav_games">Games</string>
+    <string name="child_nav_miticha">MiTicha</string>
+    <string name="page_badge_format">Page %1$d/%2$d</string>
+    <string name="page_button_format">Page %1$d</string>
+    <string name="btn_finish_book">Finish</string>
+    <string name="question_heading">Question?</string>
+    <string name="question_correct_feedback">Great job! You found the right word.</string>
+    <string name="question_try_again">Almost! Try another word.</string>
+    <string name="vocab_meaning_label">Word Helper</string>
+    <string name="cd_read_page_aloud">Read page aloud</string>
+    <string name="cd_stop_reading_aloud">Stop reading aloud</string>
+    <string name="games_score_label">Stars Earned: %1$d</string>
+    <string name="miticha_firebase_notice">Sample offline buddy mode: Live Gemini AI answers require enabling Firebase.</string>
+    <string name="miticha_input_hint">Ask MiTicha about a story, word, or math puzzle...</string>
+    <string name="miticha_send">Ask</string>
+
+    <!-- Drawer & Stories -->
+    <string name="action_replay_intro">View Intro</string>
+    <string name="cd_bookmark_story">Bookmark book</string>
+    <string name="cd_close_reader">Close story reader</string>
+    <string name="category_all">All</string>
+    <string name="category_soft_skills">Soft Skills</string>
+    <string name="category_values">Values</string>
+    <string name="category_reading">Reading</string>
+    <string name="category_numeracy">Numeracy</string>
+    <string name="action_read_story">Read Story</string>
+    <string name="action_listen_mode">Listen</string>
+    <string name="action_pause_mode">Pause</string>
+    <string name="reader_moral_label">Key Takeaway</string>
+</resources>
