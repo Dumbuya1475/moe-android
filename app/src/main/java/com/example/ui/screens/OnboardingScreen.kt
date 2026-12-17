@@ -27,8 +27,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
@@ -38,7 +40,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,6 +59,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.audio.LocalMoeAudio
+import com.example.audio.SoundEffectType
 import com.example.ui.components.MoeBrandHeader
 import com.example.ui.theme.MoeBackdropBottom
 import com.example.ui.theme.MoeBackdropMid
@@ -64,6 +70,8 @@ import com.example.ui.theme.MoeNavy
 import com.example.ui.theme.MoePillGray
 import com.example.ui.theme.MoeTextMutedOnNavy
 import com.example.ui.theme.MoeTextOnNavy
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 @Composable
@@ -73,6 +81,21 @@ fun OnboardingScreen(
 ) {
     val pagerState = rememberPagerState(pageCount = { 2 })
     val scope = rememberCoroutineScope()
+    val audio = LocalMoeAudio.current
+
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.settledPage }
+            .distinctUntilChanged()
+            .drop(1)
+            .collect { settled ->
+                audio.playEffect(SoundEffectType.PAGE_SWISH)
+                if (settled == 1) {
+                    audio.speakPrompt("Welcome! Fun stories and audiobooks await!")
+                } else {
+                    audio.speakPrompt("Read, listen, and enjoy!")
+                }
+            }
+    }
 
     val backdropBrush = Brush.verticalGradient(
         colors = listOf(MoeBackdropTop, MoeBackdropMid, MoeBackdropBottom),
@@ -101,7 +124,10 @@ fun OnboardingScreen(
                             stringResource(R.string.action_next)
                         },
                         actionTestTag = "onboarding_top_action_button",
-                        onActionClick = onFinishOnboarding,
+                        onActionClick = {
+                            audio.playEffect(SoundEffectType.BOOK_OPEN)
+                            onFinishOnboarding()
+                        },
                     )
                     OnboardingHeroArtwork(
                         pageProgress = pagerState.currentPage + pagerState.currentPageOffsetFraction,
@@ -124,12 +150,15 @@ fun OnboardingScreen(
                     OnboardingNavyCardContent(
                         pagerState = pagerState,
                         onBack = {
+                            audio.playEffect(SoundEffectType.TAP_POP)
                             scope.launch { pagerState.animateScrollToPage(0) }
                         },
                         onNext = {
                             if (pagerState.currentPage == 0) {
+                                audio.playEffect(SoundEffectType.TAP_POP)
                                 scope.launch { pagerState.animateScrollToPage(1) }
                             } else {
+                                audio.playEffect(SoundEffectType.BOOK_OPEN)
                                 onFinishOnboarding()
                             }
                         },
@@ -154,7 +183,10 @@ fun OnboardingScreen(
                             stringResource(R.string.action_next)
                         },
                         actionTestTag = "onboarding_top_action_button",
-                        onActionClick = onFinishOnboarding,
+                        onActionClick = {
+                            audio.playEffect(SoundEffectType.BOOK_OPEN)
+                            onFinishOnboarding()
+                        },
                     )
                     OnboardingHeroArtwork(
                         pageProgress = pagerState.currentPage + pagerState.currentPageOffsetFraction,
@@ -174,12 +206,15 @@ fun OnboardingScreen(
                     OnboardingNavyCardContent(
                         pagerState = pagerState,
                         onBack = {
+                            audio.playEffect(SoundEffectType.TAP_POP)
                             scope.launch { pagerState.animateScrollToPage(0) }
                         },
                         onNext = {
                             if (pagerState.currentPage == 0) {
+                                audio.playEffect(SoundEffectType.TAP_POP)
                                 scope.launch { pagerState.animateScrollToPage(1) }
                             } else {
+                                audio.playEffect(SoundEffectType.BOOK_OPEN)
                                 onFinishOnboarding()
                             }
                         },
@@ -246,6 +281,7 @@ private fun OnboardingNavyCardContent(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
                     .padding(top = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,

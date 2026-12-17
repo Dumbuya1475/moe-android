@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.R
+import com.example.data.BookOrderReceipt
 import com.example.data.BuddyMessage
 import com.example.data.ChildProfile
 import com.example.data.MiTichaBuddyRepository
@@ -14,6 +15,8 @@ import com.example.data.MoeStory
 import com.example.data.MoeStoryCatalog
 import com.example.data.MoeUserSession
 import com.example.data.SampleMiTichaBuddyRepository
+import com.example.data.VoucherRedeemResult
+import com.example.ui.screens.WordGameMode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -26,6 +29,7 @@ sealed interface AppScreen {
     data object Loading : AppScreen
     data object Onboarding : AppScreen
     data object ParentHome : AppScreen
+    data object BookPurchase : AppScreen
     data object AddChild : AppScreen
     data object ChildShell : AppScreen
     data object ChildReading : AppScreen
@@ -59,13 +63,30 @@ data class MoeUiState(
     val allStories: List<MoeStory> = MoeStoryCatalog.stories,
     val recentlyViewedStories: List<MoeStory> = emptyList(),
     val activeStory: MoeStory? = null,
+    val activeStorySampleOnly: Boolean = false,
+    val purchaseDetailStory: MoeStory = MoeStoryCatalog.stories.first(),
+    val isCheckoutSheetOpen: Boolean = false,
+    val checkoutStoryIds: List<String> = emptyList(),
+    val isBundleCheckout: Boolean = false,
+    val isTermPassCheckout: Boolean = false,
+    val latestReceipt: BookOrderReceipt? = null,
+    val isVoucherSheetOpen: Boolean = false,
+    val voucherInvalidError: Boolean = false,
+    val latestVoucherReceipt: BookOrderReceipt? = null,
+    val isOrdersSheetOpen: Boolean = false,
     val readingStory: MoeStory = MoeStoryCatalog.stories.first(),
     val readingPageOneBased: Int = 1,
+    val readingAutoPlay: Boolean = false,
     val selectedChildDetail: ChildProfile? = null,
+    val editingChild: ChildProfile? = null,
     val isSavingChild: Boolean = false,
     @param:StringRes val addChildErrorRes: Int? = null,
     val isMenuOpen: Boolean = false,
     val gamesModeIsMediaDetective: Boolean = false,
+    val gamesInitialWordMode: WordGameMode = WordGameMode.WORD_MATCH,
+    val preferStorySpelling: Boolean = false,
+    val preferStorySpelling: Boolean = false,
+    val gamesInitialWordMode: WordGameMode = WordGameMode.WORD_MATCH,
     val buddyMessages: List<BuddyMessage> = listOf(
         BuddyMessage(
             id = "welcome_buddy",
@@ -82,9 +103,22 @@ private data class ParentUiControls(
     val childTab: ChildTab = ChildTab.HOME,
     val bookStoreSegment: BookStoreSegment = BookStoreSegment.BUY_BOOKS,
     val activeStory: MoeStory? = null,
+    val activeStorySampleOnly: Boolean = false,
+    val purchaseDetailStory: MoeStory = MoeStoryCatalog.stories.first(),
+    val isCheckoutSheetOpen: Boolean = false,
+    val checkoutStoryIds: List<String> = emptyList(),
+    val isBundleCheckout: Boolean = false,
+    val isTermPassCheckout: Boolean = false,
+    val latestReceipt: BookOrderReceipt? = null,
+    val isVoucherSheetOpen: Boolean = false,
+    val voucherInvalidError: Boolean = false,
+    val latestVoucherReceipt: BookOrderReceipt? = null,
+    val isOrdersSheetOpen: Boolean = false,
     val readingStory: MoeStory = MoeStoryCatalog.stories.first(),
     val readingPageOneBased: Int = 1,
+    val readingAutoPlay: Boolean = false,
     val selectedChildDetail: ChildProfile? = null,
+    val editingChild: ChildProfile? = null,
     val isSavingChild: Boolean = false,
     @param:StringRes val addChildErrorRes: Int? = null,
     val isMenuOpen: Boolean = false,
@@ -128,13 +162,28 @@ class MoeViewModel(
             allStories = MoeStoryCatalog.stories,
             recentlyViewedStories = recentStories,
             activeStory = ctrl.activeStory,
+            activeStorySampleOnly = ctrl.activeStorySampleOnly,
+            purchaseDetailStory = ctrl.purchaseDetailStory,
+            isCheckoutSheetOpen = ctrl.isCheckoutSheetOpen,
+            checkoutStoryIds = ctrl.checkoutStoryIds,
+            isBundleCheckout = ctrl.isBundleCheckout,
+            isTermPassCheckout = ctrl.isTermPassCheckout,
+            latestReceipt = ctrl.latestReceipt,
+            isVoucherSheetOpen = ctrl.isVoucherSheetOpen,
+            voucherInvalidError = ctrl.voucherInvalidError,
+            latestVoucherReceipt = ctrl.latestVoucherReceipt,
+            isOrdersSheetOpen = ctrl.isOrdersSheetOpen,
             readingStory = ctrl.readingStory,
             readingPageOneBased = ctrl.readingPageOneBased,
+            readingAutoPlay = ctrl.readingAutoPlay,
             selectedChildDetail = ctrl.selectedChildDetail,
+            editingChild = ctrl.editingChild,
             isSavingChild = ctrl.isSavingChild,
             addChildErrorRes = ctrl.addChildErrorRes,
             isMenuOpen = ctrl.isMenuOpen,
             gamesModeIsMediaDetective = ctrl.gamesModeIsMediaDetective,
+            gamesInitialWordMode = ctrl.gamesInitialWordMode,
+            preferStorySpelling = ctrl.preferStorySpelling,
             buddyMessages = ctrl.buddyMessages,
         )
     }.stateIn(
@@ -188,18 +237,41 @@ class MoeViewModel(
         }
     }
 
-    fun selectChildTab(tab: ChildTab, mediaDetectiveFirst: Boolean = false) {
+    fun selectChildTab(
+        tab: ChildTab,
+        mediaDetectiveFirst: Boolean = false,
+        wordGameMode: WordGameMode = WordGameMode.WORD_MATCH,
+    ) {
         controls.update {
             it.copy(
                 forcedScreen = AppScreen.ChildShell,
                 childTab = tab,
                 gamesModeIsMediaDetective = mediaDetectiveFirst,
+                gamesInitialWordMode = wordGameMode,
+                preferStorySpelling = false,
                 isMenuOpen = false,
             )
         }
     }
 
-    fun openChildReading(story: MoeStory, startPage: Int? = null) {
+    fun openSpellingPracticeFromReading() {
+        controls.update {
+            it.copy(
+                forcedScreen = AppScreen.ChildShell,
+                childTab = ChildTab.GAMES,
+                gamesModeIsMediaDetective = false,
+                gamesInitialWordMode = WordGameMode.SPELLING_SPRINT,
+                preferStorySpelling = true,
+                isMenuOpen = false,
+            )
+        }
+    }
+
+    fun openChildReading(
+        story: MoeStory,
+        startPage: Int? = null,
+        autoPlay: Boolean = false,
+    ) {
         val savedPage = uiState.value.session.storyPageProgress[story.id] ?: 1
         val resolvedPage = (startPage ?: savedPage).coerceIn(1, story.pages.size)
         viewModelScope.launch {
@@ -210,6 +282,7 @@ class MoeViewModel(
                 forcedScreen = AppScreen.ChildReading,
                 readingStory = story,
                 readingPageOneBased = resolvedPage,
+                readingAutoPlay = autoPlay,
                 isMenuOpen = false,
             )
         }
@@ -221,7 +294,12 @@ class MoeViewModel(
         viewModelScope.launch {
             repository.updateReadingProgress(story.id, clamped)
         }
-        controls.update { it.copy(readingPageOneBased = clamped) }
+        controls.update {
+            it.copy(
+                readingPageOneBased = clamped,
+                readingAutoPlay = false,
+            )
+        }
     }
 
     fun closeChildReading() {
@@ -236,6 +314,30 @@ class MoeViewModel(
     fun awardGameStar() {
         viewModelScope.launch {
             repository.addGameStar(1)
+        }
+    }
+
+    fun savePracticeWord(word: String) {
+        viewModelScope.launch {
+            repository.savePracticeSpellingWord(word)
+        }
+    }
+
+    fun removePracticeWord(word: String) {
+        viewModelScope.launch {
+            repository.removePracticeSpellingWord(word)
+        }
+    }
+
+    fun markWordKnown(word: String) {
+        viewModelScope.launch {
+            repository.markReadingWordKnown(word)
+        }
+    }
+
+    fun markWordNeedsHelp(word: String) {
+        viewModelScope.launch {
+            repository.markReadingWordNeedsHelp(word)
         }
     }
 
@@ -264,6 +366,19 @@ class MoeViewModel(
         controls.update {
             it.copy(
                 forcedScreen = AppScreen.AddChild,
+                editingChild = null,
+                addChildErrorRes = null,
+                isMenuOpen = false,
+                selectedChildDetail = null,
+            )
+        }
+    }
+
+    fun openEditChild(child: ChildProfile) {
+        controls.update {
+            it.copy(
+                forcedScreen = AppScreen.AddChild,
+                editingChild = child,
                 addChildErrorRes = null,
                 isMenuOpen = false,
                 selectedChildDetail = null,
@@ -275,6 +390,7 @@ class MoeViewModel(
         controls.update {
             it.copy(
                 forcedScreen = AppScreen.ParentHome,
+                editingChild = null,
                 addChildErrorRes = null,
                 isSavingChild = false,
             )
@@ -291,22 +407,54 @@ class MoeViewModel(
             controls.update { it.copy(addChildErrorRes = R.string.error_child_name_required) }
             return
         }
+        val targetEdit = controls.value.editingChild
         viewModelScope.launch {
             controls.update { it.copy(isSavingChild = true, addChildErrorRes = null) }
-            repository.addChildProfile(
-                name = name,
-                age = age,
-                classLevel = classLevel,
-                pickedPhotoUri = pickedPhotoUri,
-            )
+            if (targetEdit != null) {
+                repository.updateChildProfile(
+                    childId = targetEdit.id,
+                    name = name,
+                    age = age,
+                    classLevel = classLevel,
+                    pickedPhotoUri = pickedPhotoUri,
+                )
+            } else {
+                repository.addChildProfile(
+                    name = name,
+                    age = age,
+                    classLevel = classLevel,
+                    pickedPhotoUri = pickedPhotoUri,
+                )
+            }
             controls.update {
                 it.copy(
                     forcedScreen = AppScreen.ParentHome,
-                    selectedTab = ParentTab.HOME,
+                    selectedTab = if (targetEdit != null) ParentTab.PROFILES else ParentTab.HOME,
+                    editingChild = null,
                     isSavingChild = false,
                     addChildErrorRes = null,
                 )
             }
+        }
+    }
+
+    fun updateChildRoutine(
+        childId: String,
+        dailyMinutesGoal: Int,
+        bedtimeLockEnabled: Boolean,
+        offlineAutoDownloadEnabled: Boolean,
+        autoReadAloudEnabled: Boolean,
+        safeAiFilterEnabled: Boolean,
+    ) {
+        viewModelScope.launch {
+            repository.updateChildRoutine(
+                childId = childId,
+                dailyMinutesGoal = dailyMinutesGoal,
+                bedtimeLockEnabled = bedtimeLockEnabled,
+                offlineAutoDownloadEnabled = offlineAutoDownloadEnabled,
+                autoReadAloudEnabled = autoReadAloudEnabled,
+                safeAiFilterEnabled = safeAiFilterEnabled,
+            )
         }
     }
 
@@ -365,15 +513,250 @@ class MoeViewModel(
         }
     }
 
+    fun toggleSensoryAudio() {
+        val current = uiState.value.session
+        val anyOn = current.soundEffectsEnabled || current.voicePromptsEnabled
+        setSensoryAudio(soundEffects = !anyOn, voicePrompts = !anyOn)
+    }
+
+    fun setSensoryAudio(soundEffects: Boolean, voicePrompts: Boolean) {
+        viewModelScope.launch {
+            repository.setSensoryAudio(soundEffects = soundEffects, voicePrompts = voicePrompts)
+        }
+    }
+
     fun openStory(story: MoeStory) {
         viewModelScope.launch {
             repository.recordStoryViewed(story.id)
         }
-        controls.update { it.copy(activeStory = story) }
+        val owned = uiState.value.session.isStoryOwned(story)
+        controls.update { it.copy(activeStory = story, activeStorySampleOnly = !owned) }
     }
 
     fun closeStory() {
-        controls.update { it.copy(activeStory = null) }
+        controls.update { it.copy(activeStory = null, activeStorySampleOnly = false) }
+    }
+
+    fun openBookPurchasePage(story: MoeStory) {
+        viewModelScope.launch {
+            repository.recordStoryViewed(story.id)
+        }
+        controls.update {
+            it.copy(
+                forcedScreen = AppScreen.BookPurchase,
+                purchaseDetailStory = story,
+                activeStory = null,
+                isMenuOpen = false,
+            )
+        }
+    }
+
+    fun closeBookPurchasePage() {
+        controls.update {
+            it.copy(
+                forcedScreen = AppScreen.ParentHome,
+                isMenuOpen = false,
+            )
+        }
+    }
+
+    fun toggleCartItem(storyId: String) {
+        viewModelScope.launch {
+            repository.toggleCartItem(storyId)
+        }
+    }
+
+    fun removeFromCart(storyId: String) {
+        viewModelScope.launch {
+            repository.removeFromCart(storyId)
+        }
+        controls.update { ctrl ->
+            ctrl.copy(checkoutStoryIds = ctrl.checkoutStoryIds.filterNot { it == storyId })
+        }
+    }
+
+    fun openBuyNowCheckout(story: MoeStory) {
+        controls.update {
+            it.copy(
+                isCheckoutSheetOpen = true,
+                checkoutStoryIds = listOf(story.id),
+                isBundleCheckout = false,
+                isTermPassCheckout = false,
+                latestReceipt = null,
+            )
+        }
+    }
+
+    fun openBagCheckout() {
+        val bagIds = uiState.value.session.cartStoryIds.toList()
+        controls.update {
+            it.copy(
+                isCheckoutSheetOpen = true,
+                checkoutStoryIds = bagIds,
+                isBundleCheckout = false,
+                isTermPassCheckout = false,
+                latestReceipt = null,
+            )
+        }
+    }
+
+    fun openBundleCheckout() {
+        val session = uiState.value.session
+        val unownedPaidIds = MoeStoryCatalog.stories
+            .filter { !session.isStoryOwned(it) }
+            .map { it.id }
+        controls.update {
+            it.copy(
+                isCheckoutSheetOpen = true,
+                checkoutStoryIds = unownedPaidIds,
+                isBundleCheckout = true,
+                isTermPassCheckout = false,
+                latestReceipt = null,
+            )
+        }
+    }
+
+    fun openTermPassCheckout() {
+        val allIds = MoeStoryCatalog.stories.map { it.id }
+        controls.update {
+            it.copy(
+                isCheckoutSheetOpen = true,
+                checkoutStoryIds = allIds,
+                isBundleCheckout = false,
+                isTermPassCheckout = true,
+                latestReceipt = null,
+            )
+        }
+    }
+
+    fun closeCheckoutSheet() {
+        controls.update {
+            it.copy(
+                isCheckoutSheetOpen = false,
+                latestReceipt = null,
+                isBundleCheckout = false,
+                isTermPassCheckout = false,
+            )
+        }
+    }
+
+    fun openVoucherSheet() {
+        controls.update {
+            it.copy(
+                isVoucherSheetOpen = true,
+                voucherInvalidError = false,
+                latestVoucherReceipt = null,
+            )
+        }
+    }
+
+    fun closeVoucherSheet() {
+        controls.update {
+            it.copy(
+                isVoucherSheetOpen = false,
+                voucherInvalidError = false,
+                latestVoucherReceipt = null,
+            )
+        }
+    }
+
+    fun redeemVoucherCode(code: String) {
+        viewModelScope.launch {
+            val result = repository.redeemVoucherCode(
+                rawCode = code,
+                allStoryIds = MoeStoryCatalog.stories.map { it.id },
+            )
+            when (result) {
+                is VoucherRedeemResult.Success -> {
+                    controls.update {
+                        it.copy(
+                            voucherInvalidError = false,
+                            latestVoucherReceipt = result.receipt,
+                        )
+                    }
+                }
+                VoucherRedeemResult.InvalidCode -> {
+                    controls.update { it.copy(voucherInvalidError = true) }
+                }
+            }
+        }
+    }
+
+    fun topUpFamilyWallet() {
+        viewModelScope.launch {
+            repository.topUpWallet(1000)
+        }
+    }
+
+    fun confirmPurchase(
+        storyIds: List<String>,
+        subtotalCents: Int,
+        discountCents: Int,
+        totalCents: Int,
+        paymentMethod: String,
+        promoCode: String?,
+        deductWallet: Boolean,
+    ) {
+        val isTermPass = controls.value.isTermPassCheckout
+        if (storyIds.isEmpty() && !isTermPass) return
+        viewModelScope.launch {
+            val receipt = if (isTermPass) {
+                repository.purchaseTermPass(
+                    allStoryIds = MoeStoryCatalog.stories.map { it.id },
+                    totalUnits = totalCents,
+                    discountUnits = discountCents,
+                    paymentMethod = paymentMethod,
+                    promoCode = promoCode,
+                    deductWallet = deductWallet,
+                )
+            } else {
+                repository.completePurchase(
+                    storyIds = storyIds,
+                    totalCents = totalCents,
+                    discountCents = discountCents,
+                    paymentMethod = paymentMethod,
+                    promoCode = promoCode,
+                    deductWallet = deductWallet,
+                )
+            }
+            controls.update { it.copy(latestReceipt = receipt) }
+        }
+    }
+
+    fun submitBookReview(
+        storyId: String,
+        reviewerName: String,
+        stars: Int,
+        comment: String,
+        tags: List<String>,
+        awardBonusStar: Boolean = false,
+    ) {
+        viewModelScope.launch {
+            repository.submitBookReview(
+                storyId = storyId,
+                reviewerName = reviewerName,
+                stars = stars,
+                comment = comment,
+                tags = tags,
+            )
+            if (awardBonusStar) {
+                repository.addGameStar(1)
+            }
+        }
+    }
+
+    fun toggleOfflineDownload(storyId: String) {
+        viewModelScope.launch {
+            repository.toggleOfflineDownload(storyId)
+        }
+    }
+
+    fun openOrdersSheet() {
+        controls.update { it.copy(isOrdersSheetOpen = true) }
+    }
+
+    fun closeOrdersSheet() {
+        controls.update { it.copy(isOrdersSheetOpen = false) }
     }
 
     companion object {

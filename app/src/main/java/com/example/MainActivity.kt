@@ -13,16 +13,23 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.audio.LocalMoeAudio
+import com.example.audio.rememberMoeSensoryAudioController
 import com.example.data.MoePreferencesRepository
 import com.example.ui.AppScreen
 import com.example.ui.MoeViewModel
+import com.example.ui.components.BookCheckoutModalSheet
+import com.example.ui.components.OrdersHistoryModalSheet
+import com.example.ui.components.VoucherRedeemModalSheet
 import com.example.ui.screens.AddChildScreen
+import com.example.ui.screens.BookPurchaseScreen
 import com.example.ui.screens.ChildReadingScreen
 import com.example.ui.screens.ChildShellScreen
 import com.example.ui.screens.OnboardingScreen
@@ -43,101 +50,220 @@ class MainActivity : ComponentActivity() {
                 factory = MoeViewModel.provideFactory(repository),
             )
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+            val audioController = rememberMoeSensoryAudioController(
+                context = applicationContext,
+                soundEffectsEnabled = uiState.session.soundEffectsEnabled,
+                voicePromptsEnabled = uiState.session.voicePromptsEnabled,
+            )
 
-            MoeTheme {
-                AnimatedContent(
-                    targetState = uiState.currentScreen,
-                    transitionSpec = {
-                        fadeIn(animationSpec = tween(220)) togetherWith
-                            fadeOut(animationSpec = tween(220))
-                    },
-                    label = "moe_screen_transition",
-                ) { screen ->
-                    when (screen) {
-                        AppScreen.Loading -> {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(MoeBackdropMid),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                CircularProgressIndicator(color = MoeNavy)
+            CompositionLocalProvider(LocalMoeAudio provides audioController) {
+                MoeTheme {
+                    AnimatedContent(
+                        targetState = uiState.currentScreen,
+                        transitionSpec = {
+                            fadeIn(animationSpec = tween(220)) togetherWith
+                                fadeOut(animationSpec = tween(220))
+                        },
+                        label = "moe_screen_transition",
+                    ) { screen ->
+                        when (screen) {
+                            AppScreen.Loading -> {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(MoeBackdropMid),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    CircularProgressIndicator(color = MoeNavy)
+                                }
+                            }
+                            AppScreen.Onboarding -> {
+                                OnboardingScreen(
+                                    onFinishOnboarding = viewModel::completeOnboarding,
+                                )
+                            }
+                            AppScreen.ParentHome -> {
+                                ParentHomeScreen(
+                                    selectedTab = uiState.selectedTab,
+                                    bookStoreSegment = uiState.bookStoreSegment,
+                                    session = uiState.session,
+                                    allStories = uiState.allStories,
+                                    recentlyViewedStories = uiState.recentlyViewedStories,
+                                    activeStory = uiState.activeStory,
+                                    activeStorySampleOnly = uiState.activeStorySampleOnly,
+                                    selectedChildDetail = uiState.selectedChildDetail,
+                                    isMenuOpen = uiState.isMenuOpen,
+                                    onSelectTab = viewModel::selectTab,
+                                    onSelectBookStoreSegment = viewModel::selectBookStoreSegment,
+                                    onOpenAddChild = viewModel::openAddChild,
+                                    onOpenEditChild = viewModel::openEditChild,
+                                    onOpenChildDetail = viewModel::openChildDetail,
+                                    onCloseChildDetail = viewModel::closeChildDetail,
+                                    onUpdateChildRoutine = viewModel::updateChildRoutine,
+                                    onUpdateSensoryAudio = viewModel::setSensoryAudio,
+                                    onRemoveChild = viewModel::removeChildProfile,
+                                    onToggleBookmark = viewModel::toggleBookmark,
+                                    onOpenStory = viewModel::openStory,
+                                    onOpenBookDetail = viewModel::openBookPurchasePage,
+                                    onOpenBagCheckout = viewModel::openBagCheckout,
+                                    onOpenBundleCheckout = viewModel::openBundleCheckout,
+                                    onOpenTermPassCheckout = viewModel::openTermPassCheckout,
+                                    onOpenVoucherSheet = viewModel::openVoucherSheet,
+                                    onOpenOrdersHistory = viewModel::openOrdersSheet,
+                                    onCloseStory = viewModel::closeStory,
+                                    onOpenMenu = viewModel::openMenu,
+                                    onCloseMenu = viewModel::closeMenu,
+                                    onOpenChildMode = viewModel::enterChildMode,
+                                    onReplayIntro = viewModel::replayIntro,
+                                )
+                            }
+                            AppScreen.BookPurchase -> {
+                                BookPurchaseScreen(
+                                    story = uiState.purchaseDetailStory,
+                                    allStories = uiState.allStories,
+                                    session = uiState.session,
+                                    onBack = viewModel::closeBookPurchasePage,
+                                    onToggleBookmark = viewModel::toggleBookmark,
+                                    onToggleCartItem = viewModel::toggleCartItem,
+                                    onBuyNow = viewModel::openBuyNowCheckout,
+                                    onOpenTermPassCheckout = viewModel::openTermPassCheckout,
+                                    onOpenVoucherSheet = viewModel::openVoucherSheet,
+                                    onOpenBagCheckout = viewModel::openBagCheckout,
+                                    onPreviewOrReadBook = { story ->
+                                        viewModel.closeBookPurchasePage()
+                                        viewModel.openStory(story)
+                                    },
+                                    onToggleOfflineDownload = viewModel::toggleOfflineDownload,
+                                    onSubmitReview = { storyId, reviewerName, stars, comment, tags ->
+                                        viewModel.submitBookReview(
+                                            storyId = storyId,
+                                            reviewerName = reviewerName,
+                                            stars = stars,
+                                            comment = comment,
+                                            tags = tags,
+                                        )
+                                    },
+                                    onSelectRelatedBook = viewModel::openBookPurchasePage,
+                                )
+                            }
+                            AppScreen.AddChild -> {
+                                AddChildScreen(
+                                    initialChild = uiState.editingChild,
+                                    isSaving = uiState.isSavingChild,
+                                    errorRes = uiState.addChildErrorRes,
+                                    onBack = viewModel::closeAddChild,
+                                    onOpenMenu = {
+                                        viewModel.closeAddChild()
+                                        viewModel.openMenu()
+                                    },
+                                    onSaveProfile = viewModel::saveChildProfile,
+                                )
+                            }
+                            AppScreen.ChildShell -> {
+                                ChildShellScreen(
+                                    childTab = uiState.childTab,
+                                    session = uiState.session,
+                                    allStories = uiState.allStories,
+                                    gamesModeIsMediaDetective = uiState.gamesModeIsMediaDetective,
+                                    gamesInitialWordMode = uiState.gamesInitialWordMode,
+                                    preferStorySpelling = uiState.preferStorySpelling,
+                                    buddyMessages = uiState.buddyMessages,
+                                    isMenuOpen = uiState.isMenuOpen,
+                                    onSelectChildTab = viewModel::selectChildTab,
+                                    onOpenReading = { story, autoPlay ->
+                                        viewModel.openChildReading(story, autoPlay = autoPlay)
+                                    },
+                                    onToggleBookmark = viewModel::toggleBookmark,
+                                    onToggleSensoryAudio = viewModel::toggleSensoryAudio,
+                                    onAwardGameStar = viewModel::awardGameStar,
+                                    onRemovePracticeWord = viewModel::removePracticeWord,
+                                    onAskMiTicha = viewModel::askMiTicha,
+                                    onOpenMenu = viewModel::openMenu,
+                                    onCloseMenu = viewModel::closeMenu,
+                                    onSwitchToParent = viewModel::exitToParentMode,
+                                    onReplayIntro = viewModel::replayIntro,
+                                )
+                            }
+                            AppScreen.ChildReading -> {
+                                ChildReadingScreen(
+                                    story = uiState.readingStory,
+                                    currentPageOneBased = uiState.readingPageOneBased,
+                                    autoPlayOnLaunch = uiState.readingAutoPlay,
+                                    soundEnabled = uiState.session.soundEffectsEnabled || uiState.session.voicePromptsEnabled,
+                                    practiceSpellingWords = uiState.session.practiceSpellingWords,
+                                    knownReadingWords = uiState.session.knownReadingWords,
+                                    onToggleSensoryAudio = viewModel::toggleSensoryAudio,
+                                    onAwardStar = viewModel::awardGameStar,
+                                    onSavePracticeWord = viewModel::savePracticeWord,
+                                    onRemovePracticeWord = viewModel::removePracticeWord,
+                                    onMarkWordKnown = viewModel::markWordKnown,
+                                    onMarkWordNeedsHelp = viewModel::markWordNeedsHelp,
+                                    onOpenSpellingPractice = viewModel::openSpellingPracticeFromReading,
+                                    onRateStory = { stars, comment ->
+                                        val childName = uiState.session.children.firstOrNull()?.firstName ?: "Young Reader"
+                                        viewModel.submitBookReview(
+                                            storyId = uiState.readingStory.id,
+                                            reviewerName = childName,
+                                            stars = stars,
+                                            comment = comment,
+                                            tags = listOf("Kid Rated"),
+                                            awardBonusStar = true,
+                                        )
+                                    },
+                                    onBack = viewModel::closeChildReading,
+                                    onOpenMenu = {
+                                        viewModel.closeChildReading()
+                                        viewModel.openMenu()
+                                    },
+                                    onGoToPage = viewModel::goToReadingPage,
+                                    onFinishStory = viewModel::closeChildReading,
+                                )
                             }
                         }
-                        AppScreen.Onboarding -> {
-                            OnboardingScreen(
-                                onFinishOnboarding = viewModel::completeOnboarding,
-                            )
+                    }
+
+                    if (uiState.isCheckoutSheetOpen) {
+                        val storyMap = remember(uiState.allStories) {
+                            uiState.allStories.associateBy { it.id }
                         }
-                        AppScreen.ParentHome -> {
-                            ParentHomeScreen(
-                                selectedTab = uiState.selectedTab,
-                                bookStoreSegment = uiState.bookStoreSegment,
-                                session = uiState.session,
-                                allStories = uiState.allStories,
-                                recentlyViewedStories = uiState.recentlyViewedStories,
-                                activeStory = uiState.activeStory,
-                                selectedChildDetail = uiState.selectedChildDetail,
-                                isMenuOpen = uiState.isMenuOpen,
-                                onSelectTab = viewModel::selectTab,
-                                onSelectBookStoreSegment = viewModel::selectBookStoreSegment,
-                                onOpenAddChild = viewModel::openAddChild,
-                                onOpenChildDetail = viewModel::openChildDetail,
-                                onCloseChildDetail = viewModel::closeChildDetail,
-                                onRemoveChild = viewModel::removeChildProfile,
-                                onToggleBookmark = viewModel::toggleBookmark,
-                                onOpenStory = viewModel::openStory,
-                                onCloseStory = viewModel::closeStory,
-                                onOpenMenu = viewModel::openMenu,
-                                onCloseMenu = viewModel::closeMenu,
-                                onOpenChildMode = viewModel::enterChildMode,
-                                onReplayIntro = viewModel::replayIntro,
-                            )
-                        }
-                        AppScreen.AddChild -> {
-                            AddChildScreen(
-                                isSaving = uiState.isSavingChild,
-                                errorRes = uiState.addChildErrorRes,
-                                onBack = viewModel::closeAddChild,
-                                onOpenMenu = {
-                                    viewModel.closeAddChild()
-                                    viewModel.openMenu()
-                                },
-                                onSaveProfile = viewModel::saveChildProfile,
-                            )
-                        }
-                        AppScreen.ChildShell -> {
-                            ChildShellScreen(
-                                childTab = uiState.childTab,
-                                session = uiState.session,
-                                allStories = uiState.allStories,
-                                gamesModeIsMediaDetective = uiState.gamesModeIsMediaDetective,
-                                buddyMessages = uiState.buddyMessages,
-                                isMenuOpen = uiState.isMenuOpen,
-                                onSelectChildTab = viewModel::selectChildTab,
-                                onOpenReading = { story -> viewModel.openChildReading(story) },
-                                onToggleBookmark = viewModel::toggleBookmark,
-                                onAwardGameStar = viewModel::awardGameStar,
-                                onAskMiTicha = viewModel::askMiTicha,
-                                onOpenMenu = viewModel::openMenu,
-                                onCloseMenu = viewModel::closeMenu,
-                                onSwitchToParent = viewModel::exitToParentMode,
-                                onReplayIntro = viewModel::replayIntro,
-                            )
-                        }
-                        AppScreen.ChildReading -> {
-                            ChildReadingScreen(
-                                story = uiState.readingStory,
-                                currentPageOneBased = uiState.readingPageOneBased,
-                                onBack = viewModel::closeChildReading,
-                                onOpenMenu = {
-                                    viewModel.closeChildReading()
-                                    viewModel.openMenu()
-                                },
-                                onGoToPage = viewModel::goToReadingPage,
-                                onFinishStory = viewModel::closeChildReading,
-                            )
-                        }
+                        val checkoutItems = uiState.checkoutStoryIds.mapNotNull { storyMap[it] }
+                        BookCheckoutModalSheet(
+                            items = checkoutItems,
+                            isBundleCheckout = uiState.isBundleCheckout,
+                            isTermPassCheckout = uiState.isTermPassCheckout,
+                            session = uiState.session,
+                            latestReceipt = uiState.latestReceipt,
+                            onDismiss = viewModel::closeCheckoutSheet,
+                            onRemoveItem = viewModel::removeFromCart,
+                            onTopUpWallet = viewModel::topUpFamilyWallet,
+                            onConfirmPurchase = viewModel::confirmPurchase,
+                            onStartReadingFirstBook = { firstBook ->
+                                viewModel.closeCheckoutSheet()
+                                viewModel.closeBookPurchasePage()
+                                viewModel.openStory(firstBook)
+                            },
+                        )
+                    }
+
+                    if (uiState.isVoucherSheetOpen) {
+                        VoucherRedeemModalSheet(
+                            invalidError = uiState.voucherInvalidError,
+                            latestVoucherReceipt = uiState.latestVoucherReceipt,
+                            onDismiss = viewModel::closeVoucherSheet,
+                            onRedeemCode = viewModel::redeemVoucherCode,
+                        )
+                    }
+
+                    if (uiState.isOrdersSheetOpen) {
+                        OrdersHistoryModalSheet(
+                            receipts = uiState.session.orderReceipts,
+                            allStories = uiState.allStories,
+                            onDismiss = viewModel::closeOrdersSheet,
+                            onOpenBook = { book ->
+                                viewModel.closeOrdersSheet()
+                                viewModel.openBookPurchasePage(book)
+                            },
+                        )
                     }
                 }
             }

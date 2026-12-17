@@ -1,6 +1,16 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -26,13 +36,15 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoStories
-import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Menu
@@ -40,7 +52,6 @@ import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.PlayCircleOutline
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.SmartToy
-import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.SupervisorAccount
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -60,10 +71,17 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -75,11 +93,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
-import com.example.data.BookStoreSection
+import com.example.audio.LocalMoeAudio
+import com.example.audio.SoundEffectType
 import com.example.data.BuddyMessage
 import com.example.data.MoeStory
 import com.example.data.MoeUserSession
 import com.example.ui.ChildTab
+import com.example.ui.components.AnimatedStarCounterPill
+import com.example.ui.components.InteractiveWordPicture
+import com.example.ui.components.SparkleBurstOverlay
 import com.example.ui.theme.MoeAmberAccent
 import com.example.ui.theme.MoeBorderSubtle
 import com.example.ui.theme.MoeBottomBarBg
@@ -108,8 +130,9 @@ fun ChildShellScreen(
     buddyMessages: List<BuddyMessage>,
     isMenuOpen: Boolean,
     onSelectChildTab: (ChildTab, Boolean) -> Unit,
-    onOpenReading: (MoeStory) -> Unit,
+    onOpenReading: (MoeStory, Boolean) -> Unit,
     onToggleBookmark: (String) -> Unit,
+    onToggleSensoryAudio: () -> Unit = {},
     onAwardGameStar: () -> Unit,
     onAskMiTicha: (String) -> Unit,
     onOpenMenu: () -> Unit,
@@ -118,13 +141,15 @@ fun ChildShellScreen(
     onReplayIntro: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val audio = LocalMoeAudio.current
+    val soundEnabled = session.soundEffectsEnabled || session.voicePromptsEnabled
     when {
         isMenuOpen -> BackHandler(onBack = onCloseMenu)
         childTab != ChildTab.HOME -> BackHandler { onSelectChildTab(ChildTab.HOME, false) }
         else -> BackHandler(onBack = onSwitchToParent)
     }
 
-    val showBackHeader = childTab == ChildTab.LIBRARY
+    val showBackHeader = childTab != ChildTab.HOME
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -181,15 +206,44 @@ fun ChildShellScreen(
                         )
                     }
 
-                    IconButton(
-                        onClick = onOpenMenu,
-                        modifier = Modifier.testTag("child_home_menu_button"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Menu,
-                            contentDescription = stringResource(R.string.cd_menu),
-                            tint = MoeInkDark,
-                        )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = {
+                                onToggleSensoryAudio()
+                                if (!soundEnabled) {
+                                    audio.soundEffectsEnabled = true
+                                    audio.voicePromptsEnabled = true
+                                    audio.playEffect(SoundEffectType.SPARKLE_SUCCESS)
+                                    audio.speakPrompt("Sounds on!")
+                                }
+                            },
+                            modifier = Modifier.testTag("child_sound_toggle_button"),
+                        ) {
+                            Icon(
+                                imageVector = if (soundEnabled) {
+                                    Icons.AutoMirrored.Rounded.VolumeUp
+                                } else {
+                                    Icons.AutoMirrored.Rounded.VolumeOff
+                                },
+                                contentDescription = stringResource(
+                                    if (soundEnabled) R.string.cd_sound_on else R.string.cd_sound_off,
+                                ),
+                                tint = if (soundEnabled) MoeNavy else MoeInkMuted,
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                audio.playEffect(SoundEffectType.TAP_POP)
+                                onOpenMenu()
+                            },
+                            modifier = Modifier.testTag("child_home_menu_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Menu,
+                                contentDescription = stringResource(R.string.cd_menu),
+                                tint = MoeInkDark,
+                            )
+                        }
                     }
                 }
                 HorizontalDivider(thickness = 1.dp, color = MoeDividerBlue)
@@ -210,7 +264,17 @@ fun ChildShellScreen(
                 items.forEach { (tab, icon, labelRes) ->
                     NavigationBarItem(
                         selected = childTab == tab,
-                        onClick = { onSelectChildTab(tab, false) },
+                        onClick = {
+                            audio.playEffect(SoundEffectType.TAP_POP)
+                            val tabPrompt = when (tab) {
+                                ChildTab.HOME -> "Home sweet home!"
+                                ChildTab.LIBRARY -> "Let's open the Storybook Library!"
+                                ChildTab.GAMES -> "Time for Word Games!"
+                                ChildTab.MITICHA -> "Hi friend! Ask MiTicha anything!"
+                            }
+                            audio.speakPrompt(tabPrompt)
+                            onSelectChildTab(tab, false)
+                        },
                         icon = { Icon(imageVector = icon, contentDescription = stringResource(labelRes)) },
                         label = {
                             Text(
@@ -245,11 +309,31 @@ fun ChildShellScreen(
                 ChildTab.HOME -> ChildHomeContent(
                     session = session,
                     allStories = allStories,
-                    onOpenLibrary = { onSelectChildTab(ChildTab.LIBRARY, false) },
-                    onOpenWordGames = { onSelectChildTab(ChildTab.GAMES, false) },
-                    onOpenMediaDetective = { onSelectChildTab(ChildTab.GAMES, true) },
-                    onOpenMiTicha = { onSelectChildTab(ChildTab.MITICHA, false) },
-                    onOpenReading = onOpenReading,
+                    onOpenLibrary = {
+                        audio.playEffect(SoundEffectType.TAP_POP)
+                        audio.speakPrompt("Let's explore the Storybook Library!")
+                        onSelectChildTab(ChildTab.LIBRARY, false)
+                    },
+                    onOpenWordGames = {
+                        audio.playEffect(SoundEffectType.TAP_POP)
+                        audio.speakPrompt("Let's play Word Match and Spell!")
+                        onSelectChildTab(ChildTab.GAMES, false)
+                    },
+                    onOpenMediaDetective = {
+                        audio.playEffect(SoundEffectType.TAP_POP)
+                        audio.speakPrompt("Media Detective ready for safety clues!")
+                        onSelectChildTab(ChildTab.GAMES, true)
+                    },
+                    onOpenMiTicha = {
+                        audio.playEffect(SoundEffectType.TAP_POP)
+                        audio.speakPrompt("Hi there! I'm MiTicha!")
+                        onSelectChildTab(ChildTab.MITICHA, false)
+                    },
+                    onOpenReading = { story ->
+                        audio.playEffect(SoundEffectType.BOOK_OPEN)
+                        audio.speakPrompt("Yay! Let's read ${story.title}!")
+                        onOpenReading(story, false)
+                    },
                     modifier = contentModifier,
                 )
                 ChildTab.LIBRARY -> ChildLibraryContent(
@@ -259,12 +343,19 @@ fun ChildShellScreen(
                     onToggleBookmark = onToggleBookmark,
                     modifier = contentModifier,
                 )
-                ChildTab.GAMES -> ChildGamesContent(
-                    startWithMediaDetective = gamesModeIsMediaDetective,
-                    totalStars = session.gameStars,
-                    onAwardStar = onAwardGameStar,
-                    modifier = contentModifier,
-                )
+                ChildTab.GAMES -> if (gamesModeIsMediaDetective) {
+                    MediaDetectiveScreen(
+                        totalStars = session.gameStars,
+                        onAwardStar = onAwardGameStar,
+                        modifier = contentModifier,
+                    )
+                } else {
+                    WordMatchAndSpellScreen(
+                        totalStars = session.gameStars,
+                        onAwardStar = onAwardGameStar,
+                        modifier = contentModifier,
+                    )
+                }
                 ChildTab.MITICHA -> AskMiTichaContent(
                     messages = buddyMessages,
                     onSendQuestion = onAskMiTicha,
@@ -284,6 +375,7 @@ fun ChildShellScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .navigationBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 8.dp),
             ) {
@@ -299,6 +391,14 @@ fun ChildShellScreen(
                     modifier = Modifier
                         .clip(RoundedCornerShape(12.dp))
                         .clickable { onSelectChildTab(ChildTab.LIBRARY, false) },
+                )
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.tile_media_detective)) },
+                    leadingContent = { Icon(Icons.Rounded.Security, contentDescription = null) },
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { onSelectChildTab(ChildTab.GAMES, true) }
+                        .testTag("menu_media_detective"),
                 )
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.action_switch_to_parent)) },
@@ -332,69 +432,152 @@ private fun ChildHomeContent(
     onOpenReading: (MoeStory) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val audio = LocalMoeAudio.current
     val activeBook = allStories.firstOrNull { it.id == session.currentReadingStoryId }
     val totalPages = allStories.sumOf { it.pages.size }.coerceAtLeast(1)
     val pagesRead = session.storyPageProgress.values.sum()
-    val progressFraction = if (activeBook == null) {
+    val targetFraction = if (activeBook == null) {
         0.58f
     } else {
         (0.25f + (pagesRead.toFloat() / totalPages.toFloat()) * 0.75f).coerceIn(0.25f, 1f)
     }
+    val progressFraction by animateFloatAsState(
+        targetValue = targetFraction,
+        animationSpec = tween(durationMillis = 600),
+        label = "child_home_progress",
+    )
+
+    var heroBurstKey by remember { mutableIntStateOf(0) }
+    val heroTransition = rememberInfiniteTransition(label = "child_hero_motion")
+    val heroZoom by heroTransition.animateFloat(
+        initialValue = 1.0f,
+        targetValue = 1.06f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 3800, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "child_hero_zoom",
+    )
+    val heroPop = remember { Animatable(1f) }
+    LaunchedEffect(heroBurstKey) {
+        if (heroBurstKey > 0) {
+            heroPop.snapTo(1.04f)
+            heroPop.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+            )
+        }
+    }
 
     LazyColumn(
-        modifier = modifier,
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
+        modifier = modifier.testTag("child_home_vertical_list"),
+        contentPadding = PaddingValues(vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         item {
             Surface(
                 color = MoeNavy,
                 shape = RoundedCornerShape(18.dp),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .clickable(role = Role.Button) {
+                        heroBurstKey++
+                        audio.playEffect(SoundEffectType.SPARKLE_SUCCESS)
+                        audio.speakPrompt("Welcome back explorer! You have ${session.gameStars} stars!")
+                    }
+                    .testTag("child_welcome_hero_card"),
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 22.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.child_welcome_title),
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold,
-                        ),
-                        color = Color.White,
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    Image(
+                        painter = painterResource(id = R.drawable.img_child_welcome_hero_1797506574543),
+                        contentDescription = stringResource(R.string.child_welcome_title),
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .matchParentSize()
+                            .graphicsLayer {
+                                val combined = heroZoom * heroPop.value
+                                scaleX = combined
+                                scaleY = combined
+                            },
                     )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = stringResource(R.string.child_welcome_subtitle),
-                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
-                        color = MoeTextMutedOnNavy,
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-
                     Box(
                         modifier = Modifier
+                            .matchParentSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        MoeNavy.copy(alpha = 0.56f),
+                                        MoeNavy.copy(alpha = 0.86f),
+                                    ),
+                                ),
+                            ),
+                    )
+                    Column(
+                        modifier = Modifier
                             .fillMaxWidth()
-                            .height(8.dp)
-                            .clip(RoundedCornerShape(50))
-                            .background(MoeProgressTrack),
+                            .padding(horizontal = 20.dp, vertical = 20.dp),
                     ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.child_welcome_title),
+                                style = MaterialTheme.typography.titleLarge.copy(
+                                    fontSize = 20.sp,
+                                    fontWeight = FontWeight.Bold,
+                                ),
+                                color = Color.White,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            AnimatedStarCounterPill(
+                                stars = session.gameStars,
+                                label = stringResource(R.string.games_score_label, session.gameStars),
+                                containerColor = Color.White.copy(alpha = 0.18f),
+                                contentColor = Color.White,
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = stringResource(R.string.child_welcome_subtitle),
+                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                            color = MoeTextMutedOnNavy,
+                        )
+                        Spacer(modifier = Modifier.height(22.dp))
+
                         Box(
                             modifier = Modifier
-                                .fillMaxWidth(progressFraction)
-                                .height(8.dp)
+                                .fillMaxWidth()
+                                .height(9.dp)
                                 .clip(RoundedCornerShape(50))
-                                .background(MoeProgressGreen),
-                        )
+                                .background(MoeProgressTrack.copy(alpha = 0.45f)),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(progressFraction)
+                                    .height(9.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(MoeProgressGreen),
+                            )
+                        }
                     }
+                    SparkleBurstOverlay(
+                        triggerKey = heroBurstKey,
+                        modifier = Modifier.matchParentSize(),
+                    )
                 }
             }
         }
 
         if (activeBook != null) {
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
                     Text(
                         text = stringResource(R.string.section_continue_learning),
                         style = MaterialTheme.typography.titleMedium.copy(
@@ -418,7 +601,7 @@ private fun ChildHomeContent(
                         ) {
                             Image(
                                 painter = painterResource(
-                                    id = activeBook.coverResId ?: R.drawable.book_cover_anansi_hare,
+                                    id = activeBook.coverResId ?: R.drawable.img_ola_ball_1797478454164,
                                 ),
                                 contentDescription = activeBook.title,
                                 contentScale = ContentScale.Crop,
@@ -468,7 +651,10 @@ private fun ChildHomeContent(
         }
 
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.padding(horizontal = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 Text(
                     text = stringResource(
                         if (activeBook == null) {
@@ -492,6 +678,7 @@ private fun ChildHomeContent(
                         title = stringResource(R.string.tile_reading_corner),
                         subtitle = stringResource(R.string.tile_reading_corner_sub, allStories.size),
                         badgeColor = MoeTilePeach,
+                        pictureId = "story",
                         icon = Icons.Rounded.MenuBook,
                         onClick = onOpenLibrary,
                         testTag = "tile_reading_corner",
@@ -501,6 +688,7 @@ private fun ChildHomeContent(
                         title = stringResource(R.string.tile_word_games),
                         subtitle = stringResource(R.string.tile_word_games_sub),
                         badgeColor = MoeTileMint,
+                        pictureId = "fun",
                         icon = Icons.Rounded.Extension,
                         onClick = onOpenWordGames,
                         testTag = "tile_word_games",
@@ -516,6 +704,7 @@ private fun ChildHomeContent(
                         title = stringResource(R.string.tile_media_detective),
                         subtitle = stringResource(R.string.tile_media_detective_sub, session.mediaLevel),
                         badgeColor = MoeTileSky,
+                        pictureId = "bag",
                         icon = Icons.Rounded.Security,
                         onClick = onOpenMediaDetective,
                         testTag = "tile_media_detective",
@@ -525,6 +714,7 @@ private fun ChildHomeContent(
                         title = stringResource(R.string.tile_ask_miticha),
                         subtitle = stringResource(R.string.tile_ask_miticha_sub),
                         badgeColor = MoeTileLavender,
+                        pictureId = "friend",
                         icon = Icons.Rounded.AutoAwesome,
                         onClick = onOpenMiTicha,
                         testTag = "tile_ask_miticha",
@@ -534,26 +724,29 @@ private fun ChildHomeContent(
             }
         }
 
-        if (activeBook == null) {
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = stringResource(R.string.section_pick_story),
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold,
-                        ),
-                        color = MoeInkDark,
-                    )
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        items(allStories, key = { it.id }) { story ->
-                            PickStoryCard(
-                                story = story,
-                                onClick = { onOpenReading(story) },
-                            )
-                        }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = stringResource(R.string.section_pick_story),
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                    ),
+                    color = MoeInkDark,
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                )
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("child_home_pick_story_row"),
+                ) {
+                    items(allStories, key = { it.id }) { story ->
+                        PickStoryCard(
+                            story = story,
+                            onClick = { onOpenReading(story) },
+                        )
                     }
                 }
             }
@@ -566,6 +759,7 @@ private fun ChildLearningTile(
     title: String,
     subtitle: String,
     badgeColor: Color,
+    pictureId: String,
     icon: ImageVector,
     onClick: () -> Unit,
     testTag: String,
@@ -582,21 +776,31 @@ private fun ChildLearningTile(
                 .fillMaxWidth()
                 .padding(14.dp),
         ) {
-            Surface(
-                color = badgeColor,
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.size(34.dp),
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = MoeInkDark,
-                        modifier = Modifier.size(18.dp),
+                Surface(
+                    color = badgeColor,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.size(44.dp),
+                ) {
+                    InteractiveWordPicture(
+                        pictureId = pictureId,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(5.dp),
                     )
                 }
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = MoeInkMuted.copy(alpha = 0.65f),
+                    modifier = Modifier.size(18.dp),
+                )
             }
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
             Text(
                 text = title,
                 style = MaterialTheme.typography.labelLarge.copy(
@@ -607,7 +811,7 @@ private fun ChildLearningTile(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -646,12 +850,13 @@ private fun PickStoryCard(
         Column(modifier = Modifier.padding(12.dp)) {
             Image(
                 painter = painterResource(
-                    id = story.coverResId ?: R.drawable.book_cover_anansi_hare,
+                    id = story.coverResId ?: R.drawable.img_ola_ball_1797478454164,
                 ),
                 contentDescription = story.title,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
-                    .size(64.dp)
+                    .fillMaxWidth()
+                    .height(92.dp)
                     .clip(RoundedCornerShape(12.dp)),
             )
             Spacer(modifier = Modifier.height(10.dp))
@@ -665,211 +870,6 @@ private fun PickStoryCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-        }
-    }
-}
-
-@Composable
-private fun ChildLibraryContent(
-    session: MoeUserSession,
-    allStories: List<MoeStory>,
-    onOpenReading: (MoeStory) -> Unit,
-    onToggleBookmark: (String) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val featured = allStories.firstOrNull { it.id == session.currentReadingStoryId }
-        ?: allStories.firstOrNull { it.id == "story_brave_girl" }
-        ?: allStories.first()
-    val folktales = allStories.filter {
-        it.storeSection == BookStoreSection.FOLKTALES_HERITAGE || it.id == "story_brave_girl"
-    }
-    val scienceAdventures = allStories.filter { it.isScienceAdventure }
-
-    LazyColumn(
-        modifier = modifier,
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
-    ) {
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(
-                    text = stringResource(R.string.storybook_library_title),
-                    style = MaterialTheme.typography.headlineSmall.copy(
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Bold,
-                    ),
-                    color = MoeInkDark,
-                )
-
-                Surface(
-                    onClick = { onOpenReading(featured) },
-                    color = MoeLavenderChip,
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("library_featured_card"),
-                ) {
-                    Column {
-                        Image(
-                            painter = painterResource(
-                                id = featured.coverResId ?: R.drawable.book_cover_brave_girl,
-                            ),
-                            contentDescription = featured.title,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(156.dp),
-                        )
-                        Column(modifier = Modifier.padding(14.dp)) {
-                            Text(
-                                text = featured.title,
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = FontWeight.Bold,
-                                ),
-                                color = MoeInkDark,
-                            )
-                            Spacer(modifier = Modifier.height(10.dp))
-                            Button(
-                                onClick = { onOpenReading(featured) },
-                                colors = ButtonDefaults.buttonColors(containerColor = MoeAmberAccent),
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier
-                                    .heightIn(min = 48.dp)
-                                    .testTag("library_featured_continue_button"),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.btn_continue_reading),
-                                    color = Color.White,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        item {
-            LibraryShelfRow(
-                title = stringResource(R.string.section_folktales_heritage),
-                books = folktales,
-                bookmarkedIds = session.bookmarkedStoryIds,
-                onToggleBookmark = onToggleBookmark,
-                onOpenReading = onOpenReading,
-            )
-        }
-
-        item {
-            LibraryShelfRow(
-                title = stringResource(R.string.section_science_adventures),
-                books = scienceAdventures,
-                bookmarkedIds = session.bookmarkedStoryIds,
-                onToggleBookmark = onToggleBookmark,
-                onOpenReading = onOpenReading,
-            )
-        }
-    }
-}
-
-@Composable
-private fun LibraryShelfRow(
-    title: String,
-    books: List<MoeStory>,
-    bookmarkedIds: Set<String>,
-    onToggleBookmark: (String) -> Unit,
-    onOpenReading: (MoeStory) -> Unit,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium.copy(
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Bold,
-            ),
-            color = MoeInkDark,
-        )
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(books, key = { it.id }) { book ->
-                val isBookmarked = book.id in bookmarkedIds
-                Surface(
-                    onClick = { onOpenReading(book) },
-                    color = MoeLavenderChip,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .width(166.dp)
-                        .testTag("library_book_${book.id}"),
-                ) {
-                    Column {
-                        Image(
-                            painter = painterResource(
-                                id = book.coverResId ?: R.drawable.book_cover_brave_girl,
-                            ),
-                            contentDescription = book.title,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(104.dp),
-                        )
-                        Column(
-                            modifier = Modifier.padding(
-                                start = 10.dp,
-                                end = 4.dp,
-                                top = 10.dp,
-                                bottom = 4.dp,
-                            ),
-                        ) {
-                            Text(
-                                text = book.title,
-                                style = MaterialTheme.typography.labelLarge.copy(
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Bold,
-                                ),
-                                color = MoeInkDark,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = book.summary,
-                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
-                                color = MoeInkMuted,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Star,
-                                        contentDescription = null,
-                                        tint = MoeAmberAccent,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(
-                                        text = book.rating.toString(),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MoeInkDark,
-                                    )
-                                }
-                                IconButton(onClick = { onToggleBookmark(book.id) }) {
-                                    Icon(
-                                        imageVector = if (isBookmarked) {
-                                            Icons.Rounded.Bookmark
-                                        } else {
-                                            Icons.Outlined.BookmarkBorder
-                                        },
-                                        contentDescription = stringResource(R.string.cd_bookmark_story),
-                                        tint = if (isBookmarked) MoeAmberAccent else MoeInkDark,
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
         }
     }
 }

@@ -26,13 +26,14 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.ChildCare
-import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.People
@@ -72,6 +73,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.audio.LocalMoeAudio
+import com.example.audio.SoundEffectType
 import com.example.data.ChildProfile
 import com.example.data.MoeStory
 import com.example.data.MoeUserSession
@@ -106,16 +109,26 @@ fun ParentHomeScreen(
     allStories: List<MoeStory>,
     recentlyViewedStories: List<MoeStory>,
     activeStory: MoeStory?,
+    activeStorySampleOnly: Boolean = false,
     selectedChildDetail: ChildProfile?,
     isMenuOpen: Boolean,
     onSelectTab: (ParentTab) -> Unit,
     onSelectBookStoreSegment: (BookStoreSegment) -> Unit,
     onOpenAddChild: () -> Unit,
+    onOpenEditChild: (ChildProfile) -> Unit,
     onOpenChildDetail: (ChildProfile) -> Unit,
     onCloseChildDetail: () -> Unit,
+    onUpdateChildRoutine: (String, Int, Boolean, Boolean, Boolean, Boolean) -> Unit,
+    onUpdateSensoryAudio: (Boolean, Boolean) -> Unit = { _, _ -> },
     onRemoveChild: (String) -> Unit,
     onToggleBookmark: (String) -> Unit,
     onOpenStory: (MoeStory) -> Unit,
+    onOpenBookDetail: (MoeStory) -> Unit = onOpenStory,
+    onOpenBagCheckout: () -> Unit = {},
+    onOpenBundleCheckout: () -> Unit = {},
+    onOpenTermPassCheckout: () -> Unit = {},
+    onOpenVoucherSheet: () -> Unit = {},
+    onOpenOrdersHistory: () -> Unit = {},
     onCloseStory: () -> Unit,
     onOpenMenu: () -> Unit,
     onCloseMenu: () -> Unit,
@@ -123,6 +136,7 @@ fun ParentHomeScreen(
     onReplayIntro: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val audio = LocalMoeAudio.current
     when {
         activeStory != null -> BackHandler(onBack = onCloseStory)
         selectedChildDetail != null -> BackHandler(onBack = onCloseChildDetail)
@@ -131,6 +145,7 @@ fun ParentHomeScreen(
     }
 
     val isBookStoreTab = selectedTab == ParentTab.STORIES || selectedTab == ParentTab.SAVED
+    val showBackHeader = isBookStoreTab || selectedTab == ParentTab.PROFILES
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -147,7 +162,7 @@ fun ParentHomeScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(
-                            start = if (isBookStoreTab) 12.dp else 20.dp,
+                            start = if (showBackHeader) 12.dp else 20.dp,
                             end = 8.dp,
                             top = 8.dp,
                             bottom = 8.dp,
@@ -155,12 +170,15 @@ fun ParentHomeScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (isBookStoreTab) {
+                    if (showBackHeader) {
                         Box(
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
                                 .clip(RoundedCornerShape(8.dp))
-                                .clickable(role = Role.Button) { onSelectTab(ParentTab.HOME) }
+                                .clickable(role = Role.Button) {
+                                    audio.playEffect(SoundEffectType.TAP_POP)
+                                    onSelectTab(ParentTab.HOME)
+                                }
                                 .padding(horizontal = 8.dp, vertical = 10.dp)
                                 .testTag("bookstore_top_back_button"),
                             contentAlignment = Alignment.CenterStart,
@@ -186,7 +204,10 @@ fun ParentHomeScreen(
                     }
 
                     IconButton(
-                        onClick = onOpenMenu,
+                        onClick = {
+                            audio.playEffect(SoundEffectType.TAP_POP)
+                            onOpenMenu()
+                        },
                         modifier = Modifier.testTag("parent_home_menu_button"),
                     ) {
                         Icon(
@@ -215,7 +236,10 @@ fun ParentHomeScreen(
                     val selected = selectedTab == tab
                     NavigationBarItem(
                         selected = selected,
-                        onClick = { onSelectTab(tab) },
+                        onClick = {
+                            audio.playEffect(SoundEffectType.TAP_POP)
+                            onSelectTab(tab)
+                        },
                         icon = {
                             Icon(
                                 imageVector = icon,
@@ -256,27 +280,68 @@ fun ParentHomeScreen(
                     children = session.children,
                     allStories = allStories,
                     recentlyViewedStories = recentlyViewedStories,
-                    onAddChildClick = onOpenAddChild,
-                    onChildClick = onOpenChildDetail,
-                    onViewAllProfiles = { onSelectTab(ParentTab.PROFILES) },
-                    onShowAllStories = { onSelectTab(ParentTab.STORIES) },
-                    onOpenStory = onOpenStory,
+                    onAddChildClick = {
+                        audio.playEffect(SoundEffectType.TAP_POP)
+                        onOpenAddChild()
+                    },
+                    onChildClick = {
+                        audio.playEffect(SoundEffectType.TAP_POP)
+                        onOpenChildDetail(it)
+                    },
+                    onViewAllProfiles = {
+                        audio.playEffect(SoundEffectType.TAP_POP)
+                        onSelectTab(ParentTab.PROFILES)
+                    },
+                    onShowAllStories = {
+                        audio.playEffect(SoundEffectType.TAP_POP)
+                        onSelectTab(ParentTab.STORIES)
+                    },
+                    onOpenStory = { story ->
+                        audio.playEffect(SoundEffectType.BOOK_OPEN)
+                        onOpenBookDetail(story)
+                    },
                     modifier = contentModifier,
                 )
                 ParentTab.STORIES, ParentTab.SAVED -> BookStoreContent(
                     segment = bookStoreSegment,
                     allStories = allStories,
-                    bookmarkedIds = session.bookmarkedStoryIds,
+                    session = session,
                     onSelectSegment = onSelectBookStoreSegment,
                     onToggleBookmark = onToggleBookmark,
-                    onOpenStory = onOpenStory,
+                    onOpenBookDetail = onOpenBookDetail,
+                    onOpenBagCheckout = onOpenBagCheckout,
+                    onOpenBundleCheckout = onOpenBundleCheckout,
+                    onOpenTermPassCheckout = onOpenTermPassCheckout,
+                    onOpenVoucherSheet = onOpenVoucherSheet,
+                    onOpenOrdersHistory = onOpenOrdersHistory,
                     modifier = contentModifier,
                 )
-                ParentTab.PROFILES -> ChildProfilesTab(
+                ParentTab.PROFILES -> ChildRoutineAndSafetyContent(
                     children = session.children,
-                    onAddChildClick = onOpenAddChild,
-                    onChildClick = onOpenChildDetail,
-                    onRemoveChild = onRemoveChild,
+                    session = session,
+                    focusedChildId = selectedChildDetail?.id,
+                    onBackClick = {
+                        audio.playEffect(SoundEffectType.TAP_POP)
+                        onSelectTab(ParentTab.HOME)
+                    },
+                    onAddChildClick = {
+                        audio.playEffect(SoundEffectType.TAP_POP)
+                        onOpenAddChild()
+                    },
+                    onEditChild = {
+                        audio.playEffect(SoundEffectType.TAP_POP)
+                        onOpenEditChild(it)
+                    },
+                    onOpenChildMode = { childId ->
+                        audio.playEffect(SoundEffectType.BOOK_OPEN)
+                        onOpenChildMode(childId)
+                    },
+                    onRemoveChild = {
+                        audio.playEffect(SoundEffectType.GENTLE_BOOP)
+                        onRemoveChild(it)
+                    },
+                    onUpdateRoutine = onUpdateChildRoutine,
+                    onUpdateSensoryAudio = onUpdateSensoryAudio,
                     modifier = contentModifier,
                 )
             }
@@ -293,6 +358,11 @@ fun ParentHomeScreen(
             StoryReaderSheet(
                 story = activeStory,
                 onClose = onCloseStory,
+                isSampleOnly = activeStorySampleOnly,
+                onUnlockBook = { story ->
+                    onCloseStory()
+                    onOpenBookDetail(story)
+                },
             )
         }
     }
@@ -307,6 +377,10 @@ fun ParentHomeScreen(
             ChildDetailSheet(
                 child = selectedChildDetail,
                 onOpenChildMode = { onOpenChildMode(selectedChildDetail.id) },
+                onOpenRoutineSettings = {
+                    onCloseChildDetail()
+                    onSelectTab(ParentTab.PROFILES)
+                },
                 onRemove = { onRemoveChild(selectedChildDetail.id) },
                 onExploreStories = {
                     onCloseChildDetail()
@@ -326,6 +400,7 @@ fun ParentHomeScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .navigationBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 8.dp),
             ) {
@@ -340,7 +415,10 @@ fun ParentHomeScreen(
                     leadingContent = { Icon(Icons.Rounded.Home, contentDescription = null) },
                     modifier = Modifier
                         .clip(RoundedCornerShape(12.dp))
-                        .clickable { onSelectTab(ParentTab.HOME) }
+                        .clickable {
+                            audio.playEffect(SoundEffectType.TAP_POP)
+                            onSelectTab(ParentTab.HOME)
+                        }
                         .testTag("menu_home"),
                 )
                 ListItem(
@@ -348,15 +426,32 @@ fun ParentHomeScreen(
                     leadingContent = { Icon(Icons.Rounded.AutoStories, contentDescription = null) },
                     modifier = Modifier
                         .clip(RoundedCornerShape(12.dp))
-                        .clickable { onSelectTab(ParentTab.STORIES) }
+                        .clickable {
+                            audio.playEffect(SoundEffectType.TAP_POP)
+                            onSelectTab(ParentTab.STORIES)
+                        }
                         .testTag("menu_stories"),
+                )
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.routine_screen_title)) },
+                    leadingContent = { Icon(Icons.Rounded.People, contentDescription = null) },
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable {
+                            audio.playEffect(SoundEffectType.TAP_POP)
+                            onSelectTab(ParentTab.PROFILES)
+                        }
+                        .testTag("menu_profiles"),
                 )
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.action_add_child)) },
                     leadingContent = { Icon(Icons.Rounded.PersonAdd, contentDescription = null) },
                     modifier = Modifier
                         .clip(RoundedCornerShape(12.dp))
-                        .clickable { onOpenAddChild() }
+                        .clickable {
+                            audio.playEffect(SoundEffectType.TAP_POP)
+                            onOpenAddChild()
+                        }
                         .testTag("menu_add_child"),
                 )
                 ListItem(
@@ -364,7 +459,11 @@ fun ParentHomeScreen(
                     leadingContent = { Icon(Icons.Rounded.ChildCare, contentDescription = null) },
                     modifier = Modifier
                         .clip(RoundedCornerShape(12.dp))
-                        .clickable { onOpenChildMode(null) }
+                        .clickable {
+                            audio.playEffect(SoundEffectType.BOOK_OPEN)
+                            audio.speakPrompt("Switching to child mode! Let's learn!")
+                            onOpenChildMode(null)
+                        }
                         .testTag("menu_switch_to_child"),
                 )
                 ListItem(
@@ -372,7 +471,10 @@ fun ParentHomeScreen(
                     leadingContent = { Icon(Icons.Rounded.PlayCircleOutline, contentDescription = null) },
                     modifier = Modifier
                         .clip(RoundedCornerShape(12.dp))
-                        .clickable { onReplayIntro() }
+                        .clickable {
+                            audio.playEffect(SoundEffectType.TAP_POP)
+                            onReplayIntro()
+                        }
                         .testTag("menu_replay_intro"),
                 )
                 Spacer(modifier = Modifier.height(16.dp))
@@ -525,7 +627,7 @@ private fun ParentDashboardContent(
                 val featuredStories = if (recentlyViewedStories.isNotEmpty()) {
                     recentlyViewedStories
                 } else {
-                    allStories.take(2)
+                    allStories.take(6)
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SectionHeaderWithAction(
@@ -540,14 +642,48 @@ private fun ParentDashboardContent(
                         border = BorderStroke(1.dp, MoeBorderSubtle),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        val leadStory = featuredStories.first()
-                        CompactStoryPreviewCard(
-                            story = leadStory,
-                            onClick = { onOpenStory(leadStory) },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(12.dp),
-                        )
+                        LazyRow(
+                            contentPadding = PaddingValues(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            items(featuredStories, key = { it.id }) { story ->
+                                CompactStoryPreviewCard(
+                                    story = story,
+                                    onClick = { onOpenStory(story) },
+                                    modifier = Modifier.width(210.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SectionHeaderWithAction(
+                        title = stringResource(R.string.section_explore_stories),
+                        actionLabel = stringResource(R.string.action_show_all),
+                        actionTestTag = "parent_home_show_all_stories",
+                        onActionClick = onShowAllStories,
+                    )
+                    Surface(
+                        color = Color.White,
+                        shape = RoundedCornerShape(18.dp),
+                        border = BorderStroke(1.dp, MoeBorderSubtle),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        LazyRow(
+                            contentPadding = PaddingValues(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            items(allStories, key = { "explore_${it.id}" }) { story ->
+                                CompactStoryPreviewCard(
+                                    story = story,
+                                    onClick = { onOpenStory(story) },
+                                    modifier = Modifier.width(194.dp),
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -702,7 +838,7 @@ private fun CompactStoryPreviewCard(
             ) {
                 Image(
                     painter = painterResource(
-                        id = story.coverResId ?: R.drawable.hero_miticha_pals,
+                        id = story.coverResId ?: R.drawable.img_ola_ball_1797478454164,
                     ),
                     contentDescription = story.title,
                     contentScale = ContentScale.Crop,
@@ -750,135 +886,17 @@ private fun CompactStoryPreviewCard(
 }
 
 @Composable
-private fun ChildProfilesTab(
-    children: List<ChildProfile>,
-    onAddChildClick: () -> Unit,
-    onChildClick: (ChildProfile) -> Unit,
-    onRemoveChild: (String) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    LazyColumn(
-        modifier = modifier,
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(R.string.section_recently_added_profile),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MoeInkDark,
-                )
-                Button(
-                    onClick = onAddChildClick,
-                    colors = ButtonDefaults.buttonColors(containerColor = MoeAmberAccent),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag("profiles_tab_add_child_button"),
-                ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(stringResource(R.string.action_add_child), color = Color.White)
-                }
-            }
-        }
-
-        if (children.isEmpty()) {
-            item {
-                Surface(
-                    color = MoeLavenderChip.copy(alpha = 0.45f),
-                    shape = RoundedCornerShape(18.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.People,
-                            contentDescription = null,
-                            tint = MoeNavy,
-                            modifier = Modifier.size(36.dp),
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Text(
-                            text = stringResource(R.string.profiles_empty_title),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MoeInkDark,
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = stringResource(R.string.profiles_empty_subtitle),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MoeInkMuted,
-                        )
-                    }
-                }
-            }
-        } else {
-            items(children, key = { it.id }) { child ->
-                Surface(
-                    onClick = { onChildClick(child) },
-                    color = MoeLavenderChip,
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        ChildAvatarThumbnail(
-                            name = child.name,
-                            avatarFilePath = child.avatarFilePath,
-                            cornerRadius = 12.dp,
-                            modifier = Modifier.size(56.dp),
-                        )
-                        Spacer(modifier = Modifier.width(14.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = child.name,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MoeInkDark,
-                            )
-                            Text(
-                                text = stringResource(
-                                    R.string.add_child_preview_meta,
-                                    child.age,
-                                    child.classLevel,
-                                ),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MoeInkMuted,
-                            )
-                        }
-                        IconButton(onClick = { onRemoveChild(child.id) }) {
-                            Icon(
-                                imageVector = Icons.Rounded.DeleteOutline,
-                                contentDescription = stringResource(R.string.action_delete_profile),
-                                tint = MoeInkMuted,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun ChildDetailSheet(
     child: ChildProfile,
     onOpenChildMode: () -> Unit,
+    onOpenRoutineSettings: () -> Unit,
     onRemove: () -> Unit,
     onExploreStories: () -> Unit,
 ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
             .navigationBarsPadding()
             .padding(horizontal = 24.dp, vertical = 8.dp),
     ) {
@@ -930,6 +948,17 @@ private fun ChildDetailSheet(
             Icon(Icons.Rounded.ChildCare, contentDescription = null, tint = Color.White)
             Spacer(modifier = Modifier.width(8.dp))
             Text(stringResource(R.string.action_open_child_view), color = Color.White, fontWeight = FontWeight.Bold)
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+        OutlinedButton(
+            onClick = onOpenRoutineSettings,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .testTag("child_detail_open_routine_settings"),
+        ) {
+            Text(stringResource(R.string.routine_screen_title))
         }
         Spacer(modifier = Modifier.height(10.dp))
         Row(

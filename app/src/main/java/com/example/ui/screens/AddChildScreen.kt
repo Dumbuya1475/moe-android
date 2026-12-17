@@ -66,6 +66,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.audio.LocalMoeAudio
+import com.example.audio.SoundEffectType
+import com.example.data.ChildProfile
 import com.example.ui.components.ChildAvatarThumbnail
 import com.example.ui.theme.MoeAmberAccent
 import com.example.ui.theme.MoeDividerBlue
@@ -83,13 +86,15 @@ fun AddChildScreen(
     onOpenMenu: () -> Unit,
     onSaveProfile: (name: String, age: Int, classLevel: Int, pickedPhotoUri: Uri?) -> Unit,
     modifier: Modifier = Modifier,
+    initialChild: ChildProfile? = null,
 ) {
     BackHandler(onBack = onBack)
+    val audio = LocalMoeAudio.current
 
-    var childName by rememberSaveable { mutableStateOf("") }
-    var selectedAge by rememberSaveable { mutableIntStateOf(6) }
-    var selectedClass by rememberSaveable { mutableIntStateOf(2) }
-    var pickedPhotoUri by rememberSaveable { mutableStateOf<Uri?>(null) }
+    var childName by rememberSaveable(initialChild?.id) { mutableStateOf(initialChild?.name.orEmpty()) }
+    var selectedAge by rememberSaveable(initialChild?.id) { mutableIntStateOf(initialChild?.age ?: 6) }
+    var selectedClass by rememberSaveable(initialChild?.id) { mutableIntStateOf(initialChild?.classLevel ?: 2) }
+    var pickedPhotoUri by rememberSaveable(initialChild?.id) { mutableStateOf<Uri?>(null) }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
@@ -127,7 +132,10 @@ fun AddChildScreen(
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .clip(RoundedCornerShape(8.dp))
-                            .clickable(role = Role.Button, onClick = onBack)
+                            .clickable(role = Role.Button) {
+                                audio.playEffect(SoundEffectType.TAP_POP)
+                                onBack()
+                            }
                             .padding(horizontal = 8.dp, vertical = 10.dp)
                             .testTag("add_child_top_back_button"),
                         contentAlignment = Alignment.CenterStart,
@@ -176,7 +184,10 @@ fun AddChildScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Surface(
-                            onClick = onBack,
+                            onClick = {
+                                audio.playEffect(SoundEffectType.TAP_POP)
+                                onBack()
+                            },
                             enabled = !isSaving,
                             color = MoeLavenderChip,
                             shape = RoundedCornerShape(12.dp),
@@ -198,6 +209,11 @@ fun AddChildScreen(
 
                         Button(
                             onClick = {
+                                if (childName.trim().isNotBlank()) {
+                                    audio.playEffect(SoundEffectType.SPARKLE_SUCCESS)
+                                } else {
+                                    audio.playEffect(SoundEffectType.GENTLE_BOOP)
+                                }
                                 onSaveProfile(childName, selectedAge, selectedClass, pickedPhotoUri)
                             },
                             enabled = !isSaving,
@@ -272,10 +288,10 @@ fun AddChildScreen(
                                 .size(64.dp)
                                 .testTag("add_child_preview_avatar"),
                         ) {
-                            if (pickedPhotoUri != null) {
+                            if (pickedPhotoUri != null || initialChild?.avatarFilePath != null) {
                                 ChildAvatarThumbnail(
                                     name = childName,
-                                    avatarFilePath = null,
+                                    avatarFilePath = initialChild?.avatarFilePath,
                                     pickedPhotoUri = pickedPhotoUri,
                                     cornerRadius = 14.dp,
                                     modifier = Modifier.fillMaxSize(),
@@ -378,7 +394,10 @@ fun AddChildScreen(
                     selectedValue = selectedAge,
                     labelFor = { age -> stringResource(R.string.chip_age_format, age) },
                     testTagPrefix = "age_chip",
-                    onSelect = { selectedAge = it },
+                    onSelect = {
+                        audio.playEffect(SoundEffectType.TAP_POP)
+                        selectedAge = it
+                    },
                 )
 
                 Spacer(modifier = Modifier.height(22.dp))
@@ -394,7 +413,10 @@ fun AddChildScreen(
                     selectedValue = selectedClass,
                     labelFor = { level -> stringResource(R.string.chip_class_format, level) },
                     testTagPrefix = "class_chip",
-                    onSelect = { selectedClass = it },
+                    onSelect = {
+                        audio.playEffect(SoundEffectType.TAP_POP)
+                        selectedClass = it
+                    },
                 )
 
                 Spacer(modifier = Modifier.height(22.dp))
@@ -413,10 +435,10 @@ fun AddChildScreen(
                         .size(58.dp)
                         .testTag("add_child_photo_picker_button"),
                 ) {
-                    if (pickedPhotoUri != null) {
+                    if (pickedPhotoUri != null || initialChild?.avatarFilePath != null) {
                         ChildAvatarThumbnail(
                             name = childName,
-                            avatarFilePath = null,
+                            avatarFilePath = initialChild?.avatarFilePath,
                             pickedPhotoUri = pickedPhotoUri,
                             cornerRadius = 14.dp,
                             modifier = Modifier.fillMaxSize(),

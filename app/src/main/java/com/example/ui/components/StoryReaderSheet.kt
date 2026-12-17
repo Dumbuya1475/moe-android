@@ -1,7 +1,6 @@
 package com.example.ui.components
 
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -31,63 +30,43 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.audio.LocalMoeAudio
+import com.example.audio.SoundEffectType
 import com.example.data.MoeStory
 import com.example.data.SkillCategory
+import com.example.data.formatPriceSle
+import com.example.ui.theme.MoeAmberAccent
 import com.example.ui.theme.MoeCoral
 import com.example.ui.theme.MoeGoldSoft
 import com.example.ui.theme.MoeInkDark
+import com.example.ui.theme.MoeLavenderChip
+import com.example.ui.theme.MoeNavy
 import com.example.ui.theme.MoeTeal
-import java.util.Locale
 
 @Composable
 fun StoryReaderSheet(
     story: MoeStory,
     onClose: () -> Unit,
+    isSampleOnly: Boolean = false,
+    onUnlockBook: ((MoeStory) -> Unit)? = null,
 ) {
-    val context = LocalContext.current
-    var ttsReady by remember { mutableStateOf(false) }
-    var isSpeaking by remember { mutableStateOf(false) }
+    val audio = LocalMoeAudio.current
+    val ttsReady = audio.ttsReady
+    val isSpeaking = audio.isSpeakingPassage
 
-    val tts = remember(context) {
-        var engine: TextToSpeech? = null
-        engine = TextToSpeech(context.applicationContext) { status ->
-            if (status == TextToSpeech.SUCCESS) {
-                engine?.language = Locale.US
-                engine?.setOnUtteranceProgressListener(
-                    object : UtteranceProgressListener() {
-                        override fun onStart(utteranceId: String?) {
-                            isSpeaking = true
-                        }
-                        override fun onDone(utteranceId: String?) {
-                            isSpeaking = false
-                        }
-                        @Deprecated("Deprecated in Java")
-                        override fun onError(utteranceId: String?) {
-                            isSpeaking = false
-                        }
-                    },
-                )
-                ttsReady = true
-            }
-        }
-        engine
-    }
-
-    DisposableEffect(tts) {
+    DisposableEffect(story.id) {
         onDispose {
-            tts.stop()
-            tts.shutdown()
+            audio.stopVoice()
         }
     }
 
@@ -110,7 +89,11 @@ fun StoryReaderSheet(
                 color = MaterialTheme.colorScheme.primary,
             )
             IconButton(
-                onClick = onClose,
+                onClick = {
+                    audio.playEffect(SoundEffectType.TAP_POP)
+                    audio.stopVoice()
+                    onClose()
+                },
                 modifier = Modifier.testTag("story_reader_close_button"),
             ) {
                 Icon(
@@ -124,20 +107,33 @@ fun StoryReaderSheet(
             text = story.title,
             style = MaterialTheme.typography.headlineSmall,
         )
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Image(
+            painter = painterResource(
+                id = story.coverResId ?: R.drawable.img_ola_ball_1797478454164,
+            ),
+            contentDescription = story.title,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(164.dp)
+                .clip(RoundedCornerShape(14.dp)),
+        )
         Spacer(modifier = Modifier.height(14.dp))
 
         Button(
             onClick = {
+                audio.playEffect(SoundEffectType.TAP_POP)
                 if (isSpeaking) {
-                    tts.stop()
-                    isSpeaking = false
+                    audio.stopVoice()
                 } else if (ttsReady) {
                     val fullText = buildString {
                         append(story.title).append(". ")
                         story.paragraphs.forEach { append(it).append(" ") }
                         append(story.takeaway)
                     }
-                    tts.speak(fullText, TextToSpeech.QUEUE_FLUSH, null, story.id)
+                    audio.speakPassage(fullText, "passage_sheet_${story.id}")
                 }
             },
             enabled = ttsReady,
@@ -172,32 +168,89 @@ fun StoryReaderSheet(
 
         Spacer(modifier = Modifier.height(18.dp))
 
-        story.paragraphs.forEach { paragraph ->
-            Text(
-                text = paragraph,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Spacer(modifier = Modifier.height(12.dp))
+        val displayedParagraphs = if (isSampleOnly) {
+            story.paragraphs.take(1)
+        } else {
+            story.paragraphs
         }
 
-        Surface(
-            color = MoeGoldSoft,
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Text(
-                    text = stringResource(R.string.reader_moral_label),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MoeInkDark,
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = story.takeaway,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MoeInkDark,
-                )
+        displayedParagraphs.forEach { paragraph ->
+            Text(
+                text = paragraph,
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    fontSize = 21.sp,
+                    lineHeight = 31.sp,
+                ),
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+        }
+
+        if (isSampleOnly) {
+            Surface(
+                color = MoeLavenderChip,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("story_sample_upsell_card"),
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.sample_preview_banner, story.pages.size),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MoeNavy,
+                    )
+                    if (onUnlockBook != null) {
+                        Button(
+                            onClick = {
+                                audio.playEffect(SoundEffectType.BOOK_OPEN)
+                                audio.stopVoice()
+                                onUnlockBook(story)
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = MoeAmberAccent),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("story_sample_unlock_button"),
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    R.string.sample_preview_unlock_btn,
+                                    formatPriceSle(story.priceCents),
+                                ),
+                                color = androidx.compose.ui.graphics.Color.White,
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(18.dp))
+        } else {
+            Surface(
+                color = MoeGoldSoft,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = stringResource(R.string.reader_moral_label),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MoeInkDark,
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = story.takeaway,
+                        style = MaterialTheme.typography.bodyLarge.copy(
+                            fontSize = 17.sp,
+                            lineHeight = 25.sp,
+                        ),
+                        color = MoeInkDark,
+                    )
+                }
             }
         }
         Spacer(modifier = Modifier.height(24.dp))

@@ -1,5 +1,19 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,24 +29,29 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Security
-import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.TouchApp
+import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -41,219 +60,509 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.audio.LocalMoeAudio
+import com.example.audio.SoundEffectType
 import com.example.data.BuddyMessage
+import com.example.ui.components.AnimatedStarCounterPill
+import com.example.ui.components.SparkleBurstOverlay
 import com.example.ui.theme.MoeAmberAccent
+import com.example.ui.theme.MoeBorderSubtle
+import com.example.ui.theme.MoeChatBubbleBlue
+import com.example.ui.theme.MoeChatBubbleGreen
 import com.example.ui.theme.MoeGoldSoft
 import com.example.ui.theme.MoeInkDark
 import com.example.ui.theme.MoeInkMuted
 import com.example.ui.theme.MoeLavenderChip
+import com.example.ui.theme.MoeMilPeach
 import com.example.ui.theme.MoeNavy
 import com.example.ui.theme.MoeProgressGreen
-import com.example.ui.theme.MoeQuestionCardBlue
-import com.example.ui.theme.MoeTileMint
-import com.example.ui.theme.MoeTileSky
 
-private data class MiniQuizPrompt(
-    val prompt: String,
+private data class MilClueCard(
+    val title: String,
+    val lesson: String,
+    val secretTip: String,
+    val quizQuestion: String,
     val choices: List<String>,
     val correctChoice: String,
-    val explanation: String,
 )
 
-private val wordGamePrompts = listOf(
-    MiniQuizPrompt(
-        prompt = "What does 'Luk watin ar fen!' mean in Krio?",
-        choices = listOf("Look what I found!", "Time for lunch!", "Go to sleep!"),
-        correctChoice = "Look what I found!",
-        explanation = "In 'Anansi & the magic pot', Samba calls out 'Luk watin ar fen!' when he spots his friends!",
-    ),
-    MiniQuizPrompt(
-        prompt = "Which word rhymes with SUN and FUN?",
-        choices = listOf("RUN", "MOON", "POT"),
-        correctChoice = "RUN",
-        explanation = "SUN, FUN, and RUN all share the '-un' ending sound.",
-    ),
-)
-
-private val mediaDetectivePrompts = listOf(
-    MiniQuizPrompt(
-        prompt = "A pop-up asks for your home address to win a prize. What should a Media Detective do?",
-        choices = listOf("Close it and tell a parent", "Type your address", "Share with a friend"),
+private val milClues = listOf(
+    MilClueCard(
+        title = "Clue 1: Keep Private Info Safe",
+        lesson = "Never type your home address, school name, or phone number into unknown websites or pop-ups. Real learning games don't ask for secrets!",
+        secretTip = "Think of your home address like a treasure key—only share it with Mum, Dad, or your teacher!",
+        quizQuestion = "A bright pop-up says 'Enter your home address to win a toy!' What should you do?",
+        choices = listOf("Close it and tell a parent", "Type your address", "Share it in chat"),
         correctChoice = "Close it and tell a parent",
-        explanation = "Keep personal information like your address private and always check with a parent!",
     ),
-    MiniQuizPrompt(
-        prompt = "Before downloading a new story app, what is the safest step?",
-        choices = listOf("Ask your parent first", "Tap every bright button", "Guess a password"),
-        correctChoice = "Ask your parent first",
-        explanation = "Trusted adults help verify safe apps for learning and fun.",
+    MilClueCard(
+        title = "Clue 2: Ask Before Downloading",
+        lesson = "Before installing a new app or tapping unfamiliar links, check with a parent or teacher first so your device stays safe.",
+        secretTip = "Unknown links can carry tricks! Pause like Detective Owl and ask a grown-up first.",
+        quizQuestion = "You see a new game link from someone you don't know. What is the safest move?",
+        choices = listOf("Ask a trusted adult first", "Tap it right away", "Send it to everyone"),
+        correctChoice = "Ask a trusted adult first",
+    ),
+    MilClueCard(
+        title = "Clue 3: Check If a Story Is True",
+        lesson = "Media Detectives check who wrote a message and ask: 'Is there proof, or is someone just trying to trick me into clicking?'",
+        secretTip = "If a headline sounds too wild to be real, double-check in a real storybook or ask MiTicha!",
+        quizQuestion = "A message claims elephants can fly to the moon tomorrow. How do you check?",
+        choices = listOf("Verify with trusted books or adults", "Believe every headline", "Guess and share"),
+        correctChoice = "Verify with trusted books or adults",
     ),
 )
 
 @Composable
-fun ChildGamesContent(
-    startWithMediaDetective: Boolean,
+fun MediaDetectiveScreen(
     totalStars: Int,
     onAwardStar: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var isMediaDetective by rememberSaveable(startWithMediaDetective) {
-        mutableStateOf(startWithMediaDetective)
-    }
-    var questionIdx by rememberSaveable(isMediaDetective) { mutableIntStateOf(0) }
-    var pickedChoice by remember(isMediaDetective, questionIdx) { mutableStateOf<String?>(null) }
-
-    val prompts = if (isMediaDetective) mediaDetectivePrompts else wordGamePrompts
-    val current = prompts[questionIdx % prompts.size]
-
-    LazyColumn(
-        modifier = modifier,
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(horizontal = 20.dp),
     ) {
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(
-                        if (isMediaDetective) R.string.tile_media_detective else R.string.tile_word_games,
-                    ),
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = MoeInkDark,
+        Spacer(modifier = Modifier.height(14.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.mil_title),
+                style = MaterialTheme.typography.headlineSmall.copy(
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                ),
+                color = MoeInkDark,
+            )
+            AnimatedStarCounterPill(
+                stars = totalStars,
+                label = stringResource(R.string.games_score_label, totalStars),
+            )
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+        MediaDetectiveMilContent(
+            totalStars = totalStars,
+            onAwardStar = onAwardStar,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+fun MediaDetectiveMilContent(
+    totalStars: Int,
+    onAwardStar: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val audio = LocalMoeAudio.current
+    var showQuiz by rememberSaveable { mutableStateOf(false) }
+    var clueIndex by rememberSaveable { mutableIntStateOf(0) }
+    var selectedAnswer by remember(clueIndex, showQuiz) { mutableStateOf<String?>(null) }
+    var tipRevealed by remember(clueIndex) { mutableStateOf(false) }
+    var owlBurstKey by remember(clueIndex) { mutableIntStateOf(0) }
+    var quizBurstKey by remember(clueIndex, showQuiz) { mutableIntStateOf(0) }
+
+    val currentClue = milClues[clueIndex % milClues.size]
+
+    val owlTransition = rememberInfiniteTransition(label = "detective_owl_motion")
+    val owlPulse by owlTransition.animateFloat(
+        initialValue = 1.0f,
+        targetValue = 1.05f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2200, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "owl_pulse",
+    )
+    val owlPop = remember { Animatable(1f) }
+    LaunchedEffect(owlBurstKey) {
+        if (owlBurstKey > 0) {
+            owlPop.snapTo(1.07f)
+            owlPop.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+            )
+        }
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(bottom = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        // Illustrated Detective Owl Hero Card
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = MoeNavy,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(148.dp)
+                .clickable(role = Role.Button) {
+                    owlBurstKey++
+                    tipRevealed = true
+                    audio.playEffect(SoundEffectType.SPARKLE_SUCCESS)
+                    audio.speakPrompt(currentClue.secretTip)
+                }
+                .testTag("mil_detective_owl_hero"),
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                Image(
+                    painter = painterResource(id = R.drawable.img_detective_owl_1797506573857),
+                    contentDescription = stringResource(R.string.mil_tap_owl_hint),
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            val combined = owlPulse * owlPop.value
+                            scaleX = combined
+                            scaleY = combined
+                        },
                 )
-                Surface(color = MoeGoldSoft, shape = RoundedCornerShape(50)) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(Color.Transparent, MoeNavy.copy(alpha = 0.78f)),
+                            ),
+                        ),
+                )
+                SparkleBurstOverlay(triggerKey = owlBurstKey)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.BottomCenter)
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.mil_tap_owl_hint),
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = Color.White,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Surface(
+                        color = MoeAmberAccent,
+                        shape = RoundedCornerShape(50),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Rounded.TouchApp, contentDescription = null, tint = Color.White, modifier = Modifier.size(13.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "Clue ${clueIndex + 1}/${milClues.size}",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = Color.White,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        Surface(
+            color = MoeLavenderChip,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(modifier = Modifier.fillMaxWidth()) {
+                MilSegmentTab(
+                    label = stringResource(R.string.mil_tab_lessons),
+                    selected = !showQuiz,
+                    onClick = {
+                        audio.playEffect(SoundEffectType.TAP_POP)
+                        showQuiz = false
+                    },
+                    testTag = "mil_tab_lessons",
+                    modifier = Modifier.weight(1f),
+                )
+                MilSegmentTab(
+                    label = stringResource(R.string.mil_tab_quiz),
+                    selected = showQuiz,
+                    onClick = {
+                        audio.playEffect(SoundEffectType.TAP_POP)
+                        audio.speakPrompt("Safety check! Ready to spot the safe choice?")
+                        showQuiz = true
+                    },
+                    testTag = "mil_tab_quiz",
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+
+        Surface(
+            color = MoeMilPeach,
+            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 210.dp)
+                .testTag("mil_peach_card"),
+        ) {
+            Box(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(Icons.Rounded.Star, contentDescription = null, tint = MoeAmberAccent, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Rounded.Security,
+                                contentDescription = null,
+                                tint = MoeNavy,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Clue ${clueIndex + 1} of ${milClues.size}",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MoeNavy,
+                            )
+                        }
                         Text(
                             text = stringResource(R.string.games_score_label, totalStars),
-                            style = MaterialTheme.typography.labelLarge,
+                            style = MaterialTheme.typography.labelMedium,
                             color = MoeInkDark,
                         )
                     }
-                }
-            }
-        }
 
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Surface(
-                    onClick = { isMediaDetective = false },
-                    color = if (!isMediaDetective) MoeTileMint else MoeLavenderChip,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(Icons.Rounded.Extension, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(stringResource(R.string.tile_word_games), fontWeight = FontWeight.Bold)
-                    }
-                }
-                Surface(
-                    onClick = { isMediaDetective = true },
-                    color = if (isMediaDetective) MoeTileSky else MoeLavenderChip,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(Icons.Rounded.Security, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(stringResource(R.string.tile_media_detective), fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-        }
+                    if (!showQuiz) {
+                        Text(
+                            text = currentClue.title,
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MoeInkDark,
+                        )
+                        Text(
+                            text = currentClue.lesson,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MoeInkDark,
+                        )
 
-        item {
-            Surface(
-                color = MoeQuestionCardBlue,
-                shape = RoundedCornerShape(18.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(modifier = Modifier.padding(20.dp)) {
-                    Text(
-                        text = current.prompt,
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = MoeInkDark,
-                    )
-                    Spacer(modifier = Modifier.height(14.dp))
-                    current.choices.forEach { option ->
-                        val isSelected = pickedChoice == option
-                        val isCorrect = option == current.correctChoice
                         Surface(
                             onClick = {
-                                if (pickedChoice != current.correctChoice && isCorrect) {
-                                    onAwardStar()
+                                tipRevealed = !tipRevealed
+                                if (tipRevealed) {
+                                    owlBurstKey++
+                                    audio.playEffect(SoundEffectType.SPARKLE_SUCCESS)
+                                    audio.speakPrompt(currentClue.secretTip)
+                                } else {
+                                    audio.playEffect(SoundEffectType.TAP_POP)
                                 }
-                                pickedChoice = option
                             },
-                            color = when {
-                                isSelected && isCorrect -> MoeProgressGreen
-                                isSelected -> MoeAmberAccent
-                                else -> Color.White
-                            },
+                            color = Color.White.copy(alpha = 0.88f),
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 4.dp)
-                                .heightIn(min = 48.dp),
+                                .heightIn(min = 48.dp)
+                                .testTag("mil_flip_clue_button"),
                         ) {
-                            Box(
-                                contentAlignment = Alignment.CenterStart,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = MoeAmberAccent,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = option,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = if (isSelected) Color.White else MoeInkDark,
+                                    text = stringResource(R.string.mil_flip_clue_btn),
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = MoeNavy,
                                 )
                             }
                         }
-                    }
 
-                    if (pickedChoice != null) {
-                        Spacer(modifier = Modifier.height(12.dp))
+                        AnimatedVisibility(visible = tipRevealed) {
+                            Surface(
+                                color = MoeGoldSoft,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("mil_secret_tip_card"),
+                            ) {
+                                Text(
+                                    text = "${stringResource(R.string.mil_clue_revealed_prefix)} ${currentClue.secretTip}",
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = MoeInkDark,
+                                    modifier = Modifier.padding(12.dp),
+                                )
+                            }
+                        }
+                    } else {
                         Text(
-                            text = current.explanation,
-                            style = MaterialTheme.typography.bodyMedium,
+                            text = currentClue.quizQuestion,
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             color = MoeInkDark,
                         )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Button(
-                            onClick = { questionIdx = (questionIdx + 1) % prompts.size },
-                            colors = ButtonDefaults.buttonColors(containerColor = MoeNavy),
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        ) {
-                            Text(stringResource(R.string.action_next), color = Color.White)
+                        currentClue.choices.forEach { option ->
+                            val isPicked = selectedAnswer == option
+                            val isRight = option == currentClue.correctChoice
+                            val choiceScale by animateFloatAsState(
+                                targetValue = if (isPicked) 1.03f else 1f,
+                                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+                                label = "mil_choice_scale_$option",
+                            )
+                            Surface(
+                                onClick = {
+                                    if (selectedAnswer != currentClue.correctChoice && isRight) {
+                                        onAwardStar()
+                                    }
+                                    selectedAnswer = option
+                                    if (isRight) {
+                                        quizBurstKey++
+                                        audio.playAnswerPraise("Smart detective! Safe choice!")
+                                    } else {
+                                        audio.playGentleRetry("Hmm, let's think safe! Try another answer!")
+                                    }
+                                },
+                                color = when {
+                                    isPicked && isRight -> MoeProgressGreen
+                                    isPicked -> MoeAmberAccent
+                                    else -> Color.White
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .graphicsLayer {
+                                        scaleX = choiceScale
+                                        scaleY = choiceScale
+                                    }
+                                    .testTag("mil_choice_$option"),
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.CenterStart,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                ) {
+                                    Text(
+                                        text = option,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = if (isPicked) Color.White else MoeInkDark,
+                                    )
+                                }
+                            }
                         }
                     }
                 }
+
+                SparkleBurstOverlay(
+                    triggerKey = quizBurstKey,
+                    modifier = Modifier.matchParentSize(),
+                )
             }
         }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Surface(
+                onClick = {
+                    audio.playEffect(SoundEffectType.TAP_POP)
+                    if (audio.ttsReady) {
+                        val spoken = if (showQuiz) currentClue.quizQuestion else "${currentClue.title}. ${currentClue.lesson}"
+                        audio.speakExplicitWord(spoken, "mil_$clueIndex")
+                    } else if (clueIndex > 0) {
+                        clueIndex--
+                    }
+                },
+                color = MoeLavenderChip,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("mil_preview_button"),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Rounded.VolumeUp, contentDescription = null, tint = MoeInkDark, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.btn_preview),
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = MoeInkDark,
+                    )
+                }
+            }
+
+            Button(
+                onClick = {
+                    audio.playEffect(SoundEffectType.PAGE_SWISH)
+                    clueIndex = (clueIndex + 1) % milClues.size
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = MoeAmberAccent),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("mil_next_button"),
+            ) {
+                Text(
+                    text = stringResource(R.string.action_next),
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    color = Color.White,
+                    modifier = Modifier.padding(horizontal = 14.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MilSegmentTab(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    testTag: String,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (selected) MoeAmberAccent else Color.Transparent)
+            .clickable(role = Role.Tab, onClick = onClick)
+            .testTag(testTag),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge.copy(
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            ),
+            color = if (selected) Color.White else MoeInkDark,
+        )
     }
 }
 
@@ -263,68 +572,109 @@ fun AskMiTichaContent(
     onSendQuestion: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val audio = LocalMoeAudio.current
     var inputText by rememberSaveable { mutableStateOf("") }
+    val listState = rememberLazyListState()
+    LaunchedEffect(messages.size) {
+        if (messages.isNotEmpty()) {
+            listState.animateScrollToItem(messages.size + 1)
+        }
+    }
+    val quickPrompts = listOf(
+        "What does 'Luk watin ar fen!' mean?",
+        "Tell me about Anansi",
+        "Online safety tip",
+    )
 
     Column(
         modifier = modifier
             .fillMaxSize()
             .imePadding()
-            .padding(horizontal = 20.dp, vertical = 12.dp),
+            .padding(horizontal = 20.dp, vertical = 14.dp),
     ) {
-        Surface(
-            color = MoeGoldSoft,
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Row(
-                modifier = Modifier.padding(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(Icons.Rounded.Info, contentDescription = null, tint = MoeNavy, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = stringResource(R.string.miticha_firebase_notice),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MoeInkDark,
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
+        Text(
+            text = stringResource(R.string.miticha_title),
+            style = MaterialTheme.typography.headlineSmall.copy(
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Bold,
+            ),
+            color = MoeInkDark,
+        )
+        Spacer(modifier = Modifier.height(8.dp))
 
         LazyColumn(
+            state = listState,
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            item {
+                Surface(
+                    color = MoeGoldSoft,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Rounded.Info, contentDescription = null, tint = MoeNavy, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.miticha_firebase_notice),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MoeInkDark,
+                        )
+                    }
+                }
+            }
+
+            item {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(quickPrompts) { prompt ->
+                        Surface(
+                            onClick = {
+                                audio.playEffect(SoundEffectType.TAP_POP)
+                                onSendQuestion(prompt)
+                            },
+                            color = MoeLavenderChip,
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                            ) {
+                                Text(
+                                    text = prompt,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MoeInkDark,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             items(messages, key = { it.id }) { msg ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = if (msg.fromBuddy) Arrangement.Start else Arrangement.End,
                 ) {
                     Surface(
-                        color = if (msg.fromBuddy) MoeLavenderChip else MoeNavy,
+                        color = if (msg.fromBuddy) MoeChatBubbleGreen else MoeChatBubbleBlue,
                         shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.fillMaxWidth(0.86f),
+                        modifier = Modifier.fillMaxWidth(0.76f),
                     ) {
-                        Row(
-                            modifier = Modifier.padding(14.dp),
-                            verticalAlignment = Alignment.Top,
-                        ) {
-                            if (msg.fromBuddy) {
-                                Icon(
-                                    imageVector = Icons.Rounded.AutoAwesome,
-                                    contentDescription = null,
-                                    tint = MoeNavy,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                            }
-                            Text(
-                                text = msg.text,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = if (msg.fromBuddy) MoeInkDark else Color.White,
-                            )
-                        }
+                        Text(
+                            text = msg.text,
+                            style = MaterialTheme.typography.bodyLarge.copy(
+                                fontSize = 15.sp,
+                                lineHeight = 22.sp,
+                            ),
+                            color = MoeInkDark,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                        )
                     }
                 }
             }
@@ -332,33 +682,62 @@ fun AskMiTichaContent(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        Row(
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, MoeBorderSubtle),
+            color = Color.White,
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
         ) {
-            OutlinedTextField(
-                value = inputText,
-                onValueChange = { inputText = it },
-                placeholder = { Text(stringResource(R.string.miticha_input_hint)) },
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
+            Row(
                 modifier = Modifier
-                    .weight(1f)
-                    .testTag("miticha_buddy_input"),
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            IconButton(
-                onClick = {
-                    onSendQuestion(inputText)
-                    inputText = ""
-                },
-                modifier = Modifier.testTag("miticha_buddy_send"),
+                    .fillMaxWidth()
+                    .padding(start = 6.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.Send,
-                    contentDescription = stringResource(R.string.miticha_send),
-                    tint = MoeNavy,
+                OutlinedTextField(
+                    value = inputText,
+                    onValueChange = { inputText = it },
+                    placeholder = {
+                        Text(
+                            text = stringResource(R.string.miticha_input_hint),
+                            color = MoeInkMuted,
+                        )
+                    },
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Color.Transparent,
+                        unfocusedBorderColor = Color.Transparent,
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("miticha_buddy_input"),
                 )
+                Spacer(modifier = Modifier.width(6.dp))
+                Surface(
+                    onClick = {
+                        if (inputText.isNotBlank()) {
+                            audio.playEffect(SoundEffectType.SPARKLE_SUCCESS)
+                        } else {
+                            audio.playEffect(SoundEffectType.TAP_POP)
+                        }
+                        onSendQuestion(inputText)
+                        inputText = ""
+                    },
+                    color = MoeAmberAccent,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("miticha_buddy_send"),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.Send,
+                            contentDescription = stringResource(R.string.miticha_send),
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
             }
         }
     }

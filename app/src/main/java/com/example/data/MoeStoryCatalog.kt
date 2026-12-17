@@ -17,6 +17,46 @@ enum class BookStoreSection {
     FUN_FAMILY,
 }
 
+enum class StorySceneType {
+    OLA_KICKING,
+    OLA_GARDEN_CRASH,
+    OLA_TRUTH_COURAGE,
+    OLA_TEAM_PASSING,
+    DOG_TROTTING,
+    DOG_BRIDGE_REFLECTION,
+    DOG_SPLASH_RIPPLE,
+    DOG_GRATEFUL_HOME,
+    ANANSI_GOLDEN_POT,
+    ANANSI_RIVERBANK,
+    ANANSI_MANGO_CORN,
+    ANANSI_ROPE_TREE,
+    ANANSI_FAMILY_FEAST,
+    BRAVE_PANGOLIN_PATH,
+    BRAVE_LANTERN_WHISPER,
+    BRAVE_CLEAR_TRAIL,
+    BRAVE_VILLAGE_CHEER,
+    BRIDGE_STEPPING_STONES,
+    BRIDGE_WOBBLY_RHYTHM,
+    BRIDGE_PAUSING,
+    BRIDGE_BUILDING,
+    RHYME_GATE,
+    RHYME_SOUNDING,
+    RHYME_MATCHING,
+    RHYME_OPENING,
+    MATH_MUFFIN_GRID,
+    MATH_BLANKET_FRIENDS,
+    MATH_ONE_EACH,
+    MATH_SHARING_FAIRLY,
+    MATH_MANGO_ADDITION,
+    MATH_ORANGE_BAGS,
+    MATH_MANGO_SUBTRACTION,
+    MATH_SKIP_STONES,
+    MATH_BRIDGE_TENS,
+    MATH_SCOREBOARD_TENS,
+    MATH_SCOREBOARD_BONUS,
+    MATH_SCOREBOARD_TROPHY,
+}
+
 data class StoryPage(
     val text: String,
     val highlightWord: String,
@@ -24,6 +64,29 @@ data class StoryPage(
     val questionPromptPrefix: String,
     val answerWord: String,
     val choices: List<String>,
+    val sceneType: StorySceneType,
+    val sceneCaption: String,
+)
+
+data class BookReview(
+    val id: String,
+    val storyId: String,
+    val reviewerName: String,
+    val stars: Int,
+    val comment: String,
+    val tags: List<String> = emptyList(),
+    val isUserReview: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis(),
+)
+
+data class BookOrderReceipt(
+    val orderId: String,
+    val storyIds: List<String>,
+    val totalCents: Int,
+    val discountCents: Int,
+    val paymentMethod: String,
+    val promoCode: String? = null,
+    val purchasedAt: Long = System.currentTimeMillis(),
 )
 
 data class MoeStory(
@@ -32,7 +95,16 @@ data class MoeStory(
     val category: SkillCategory,
     val storeSection: BookStoreSection,
     val isScienceAdventure: Boolean = false,
+    val hasAudiobook: Boolean = true,
     val rating: Double,
+    val baseReviewCount: Int = 18,
+    val priceCents: Int = 0,
+    val author: String = "MOE Sierra Leone Writers",
+    val ageRange: String = "Ages 5–8",
+    val classLevelTag: String = "MBSSE Class 1–2",
+    val badgeLabel: String? = null,
+    val learningHighlights: List<String> = emptyList(),
+    val defaultReviews: List<BookReview> = emptyList(),
     val durationMinutes: Int,
     val weekLabel: String,
     val summary: String,
@@ -42,20 +114,175 @@ data class MoeStory(
 ) {
     val paragraphs: List<String>
         get() = pages.map { it.text }
+
+    val isFree: Boolean
+        get() = priceCents <= 0
+}
+
+fun formatPriceUsd(cents: Int): String {
+    if (cents <= 0) return "Free"
+    val dollars = cents / 100
+    val rem = cents % 100
+    return "$$dollars.${rem.toString().padStart(2, '0')}"
+}
+
+fun formatPriceSle(amountUnits: Int): String {
+    if (amountUnits <= 0) return "Free"
+    val sle = ((amountUnits + 5) / 10).coerceAtLeast(1)
+    return "SLE $sle"
 }
 
 object MoeStoryCatalog {
+    const val TERM_PASS_PRICE_UNITS = 600 // SLE 60 all-books term pass
     val stories: List<MoeStory> = listOf(
+        MoeStory(
+            id = "story_ola_and_ball",
+            title = "Ola and the Ball",
+            category = SkillCategory.SOFT_SKILLS,
+            storeSection = BookStoreSection.RECOMMENDED,
+            rating = 4.9,
+            baseReviewCount = 42,
+            priceCents = 0,
+            author = "Isatu Sesay",
+            ageRange = "Ages 5–8",
+            badgeLabel = "Starter Free",
+            learningHighlights = listOf(
+                "Telling the truth even when nervous",
+                "Teamwork & sharing on the field",
+                "Action verbs: courtyard, soared, passed",
+            ),
+            durationMinutes = 4,
+            weekLabel = "Week 1",
+            summary = "Ola loves kicking his bright football across the yard—until one huge kick teaches him honesty and teamwork.",
+            coverResId = R.drawable.img_ola_ball_1797478454164,
+            pages = listOf(
+                StoryPage(
+                    text = "After school, Ola dashed into the sunlit courtyard with his red-and-gold ball, tapping it neatly from left foot to right.",
+                    highlightWord = "courtyard",
+                    highlightDefinition = "A courtyard is an open sunny yard beside homes where children can play together.",
+                    questionPromptPrefix = "Ola practiced kicking his bright ball inside the sunlit _______.",
+                    answerWord = "courtyard",
+                    choices = listOf("courtyard", "library", "river"),
+                    sceneType = StorySceneType.OLA_KICKING,
+                    sceneCaption = "Ola juggles the ball across the yard",
+                ),
+                StoryPage(
+                    text = "With one mighty kick, the ball soared over the fence and bounced straight into Mama Bintu's ripe tomato garden!",
+                    highlightWord = "soared",
+                    highlightDefinition = "Soared means flew smoothly and high through the air.",
+                    questionPromptPrefix = "With a mighty kick, Ola's ball _______ over the fence.",
+                    answerWord = "soared",
+                    choices = listOf("soared", "crawled", "slept"),
+                    sceneType = StorySceneType.OLA_GARDEN_CRASH,
+                    sceneCaption = "Whoa! The ball lands in the tomato garden",
+                ),
+                StoryPage(
+                    text = "Ola felt nervous, yet he walked straight to Mama Bintu's door, told the truth, and helped prop up the leaning vines.",
+                    highlightWord = "truth",
+                    highlightDefinition = "Telling the truth means being honest even when you feel worried about a mistake.",
+                    questionPromptPrefix = "Even though he felt nervous, Ola chose to tell the _______.",
+                    answerWord = "truth",
+                    choices = listOf("truth", "secret", "riddle"),
+                    sceneType = StorySceneType.OLA_TRUTH_COURAGE,
+                    sceneCaption = "Ola tells the truth and helps water the vines",
+                ),
+                StoryPage(
+                    text = "Mama Bintu smiled warmly and cheered from her porch as Ola passed the ball back and forth with his friends before dusk.",
+                    highlightWord = "passed",
+                    highlightDefinition = "Passed means sharing the ball cleanly with your teammates.",
+                    questionPromptPrefix = "Ola cheered and _______ the ball to his friends on the field.",
+                    answerWord = "passed",
+                    choices = listOf("passed", "hid", "dropped"),
+                    sceneType = StorySceneType.OLA_TEAM_PASSING,
+                    sceneCaption = "Teamwork passes toward the goal",
+                ),
+            ),
+            takeaway = "Honesty fixes mistakes fast—and passing the ball makes every game twice as joyful.",
+        ),
+        MoeStory(
+            id = "story_dog_and_bone",
+            title = "The Dog and the Bone",
+            category = SkillCategory.VALUES,
+            storeSection = BookStoreSection.FOLKTALES_HERITAGE,
+            rating = 4.8,
+            baseReviewCount = 36,
+            priceCents = 0,
+            author = "Freetown Storytellers Guild",
+            ageRange = "Ages 5–7",
+            badgeLabel = "Classic Fable",
+            learningHighlights = listOf(
+                "Gratitude and being thankful",
+                "Understanding water reflections",
+                "Cause-and-effect comprehension",
+            ),
+            durationMinutes = 4,
+            weekLabel = "Week 1",
+            summary = "A classic fable about a hungry dog crossing a wooden river bridge who learns why greed makes us lose what we have.",
+            coverResId = R.drawable.img_dog_bone_1797478454246,
+            pages = listOf(
+                StoryPage(
+                    text = "One breezy afternoon, a cheerful brown dog trotted down a mossy path carrying a big, tasty bone safely in his mouth.",
+                    highlightWord = "trotted",
+                    highlightDefinition = "Trotted means walked with quick, happy, bouncy steps.",
+                    questionPromptPrefix = "The brown dog _______ happily along the path with his bone.",
+                    answerWord = "trotted",
+                    choices = listOf("trotted", "swam", "flew"),
+                    sceneType = StorySceneType.DOG_TROTTING,
+                    sceneCaption = "Trotting happily with a tasty bone",
+                ),
+                StoryPage(
+                    text = "As he stepped onto the narrow wooden footbridge, he peered into the clear stream and saw his own reflection holding a bone too!",
+                    highlightWord = "reflection",
+                    highlightDefinition = "A reflection is your mirror image shining back at you from water or glass.",
+                    questionPromptPrefix = "Looking into the clear stream, the dog saw his own _______.",
+                    answerWord = "reflection",
+                    choices = listOf("reflection", "umbrella", "backpack"),
+                    sceneType = StorySceneType.DOG_BRIDGE_REFLECTION,
+                    sceneCaption = "Seeing a mirror reflection in the stream",
+                ),
+                StoryPage(
+                    text = "Thinking it was another dog with an even bigger treat, he opened his jaws to bark—SPLASH! His own bone tumbled into the river.",
+                    highlightWord = "tumbled",
+                    highlightDefinition = "Tumbled means fell down quickly in a rolling splash.",
+                    questionPromptPrefix = "When the dog barked, his bone _______ with a splash into the water.",
+                    answerWord = "tumbled",
+                    choices = listOf("tumbled", "floated", "sang"),
+                    sceneType = StorySceneType.DOG_SPLASH_RIPPLE,
+                    sceneCaption = "Splash! Ripples spread as the bone drops",
+                ),
+                StoryPage(
+                    text = "Watching the ripples fade, the dog trotted home wiser: being thankful for what you already have keeps your treasure safe.",
+                    highlightWord = "thankful",
+                    highlightDefinition = "Thankful means feeling glad and grateful for the good things you already have.",
+                    questionPromptPrefix = "The wise dog learned to feel _______ for what he already had.",
+                    answerWord = "thankful",
+                    choices = listOf("thankful", "greedy", "sleepy"),
+                    sceneType = StorySceneType.DOG_GRATEFUL_HOME,
+                    sceneCaption = "Walking home wiser under warm evening stars",
+                ),
+            ),
+            takeaway = "Greed makes us lose what is right in front of us—gratitude keeps our hearts rich.",
+        ),
         MoeStory(
             id = "story_anansi_magic_pot",
             title = "Anansi & the magic pot",
             category = SkillCategory.VALUES,
             storeSection = BookStoreSection.FOLKTALES_HERITAGE,
-            rating = 4.5,
+            rating = 4.7,
+            baseReviewCount = 54,
+            priceCents = 0,
+            author = "Aminata Kamara",
+            ageRange = "Ages 5–9",
+            badgeLabel = "Popular Pick",
+            learningHighlights = listOf(
+                "Krio & English bilingual expressions",
+                "Kindness and community sharing",
+                "Vocabulary: shimmering, riverbank, family",
+            ),
             durationMinutes = 5,
             weekLabel = "Week 1",
-            summary = "Samba saw his friends near the riverbank with a glowing surprise that taught the whole forest about sharing.",
-            coverResId = R.drawable.book_cover_anansi_hare,
+            summary = "Anansi and Samba discover a glowing clay pot near the riverbank that rewards kind words and sharing.",
+            coverResId = R.drawable.img_anansi_pot_1797478455052,
             pages = listOf(
                 StoryPage(
                     text = "Early one golden morning, Anansi carried a shimmering clay pot along the forest trail, wondering what secret treasure waited inside.",
@@ -64,14 +291,18 @@ object MoeStoryCatalog {
                     questionPromptPrefix = "Anansi walked along the forest trail carrying a _______ clay pot.",
                     answerWord = "shimmering",
                     choices = listOf("shimmering", "broken", "heavy"),
+                    sceneType = StorySceneType.ANANSI_GOLDEN_POT,
+                    sceneCaption = "A shimmering clay pot glows along the trail",
                 ),
                 StoryPage(
-                    text = "Samba the chimp looked down from the high branch. He saw his friends near the riverbank \"Look what I found!\" he called out happily in Krio: \"Luk watin ar fen!\"",
+                    text = "Samba the chimp looked down from the high branch. He saw his friends near the riverbank. \"Luk watin ar fen!\" he called happily in Krio.",
                     highlightWord = "riverbank",
                     highlightDefinition = "Riverbank is the soft grassy edge right beside a flowing river. In Krio: 'na di wata-say'.",
                     questionPromptPrefix = "Samba saw his friends near the ",
                     answerWord = "riverbank",
                     choices = listOf("riverbank", "mountain", "classroom"),
+                    sceneType = StorySceneType.ANANSI_RIVERBANK,
+                    sceneCaption = "Samba spots Anansi beside the riverbank",
                 ),
                 StoryPage(
                     text = "Hare hopped over the sunlit grass to meet them. Whenever anyone spoke a kind word near the pot, warm roasted corn and sweet mangoes appeared!",
@@ -80,6 +311,8 @@ object MoeStoryCatalog {
                     questionPromptPrefix = "Sweet mangoes appeared whenever someone spoke a _______ word.",
                     answerWord = "kind",
                     choices = listOf("kind", "loud", "sleepy"),
+                    sceneType = StorySceneType.ANANSI_MANGO_CORN,
+                    sceneCaption = "Kind words fill the pot with sweet mangoes",
                 ),
                 StoryPage(
                     text = "At first Anansi wanted to hide the magic pot all to himself, so he tied it tight with rope and tried climbing the tall silk-cotton tree.",
@@ -88,6 +321,8 @@ object MoeStoryCatalog {
                     questionPromptPrefix = "Anansi tied the magic pot tight with a _______.",
                     answerWord = "rope",
                     choices = listOf("rope", "leaf", "spoon"),
+                    sceneType = StorySceneType.ANANSI_ROPE_TREE,
+                    sceneCaption = "Climbing the tall tree with a knotted rope",
                 ),
                 StoryPage(
                     text = "His friends cheered him down and shared their picnic together. The magic pot glowed twice as bright when everyone ate and laughed as one family.",
@@ -96,6 +331,8 @@ object MoeStoryCatalog {
                     questionPromptPrefix = "The magic pot glowed brighter when everyone shared as one _______.",
                     answerWord = "family",
                     choices = listOf("family", "shadow", "cloud"),
+                    sceneType = StorySceneType.ANANSI_FAMILY_FEAST,
+                    sceneCaption = "The pot glows bright for the shared feast",
                 ),
             ),
             takeaway = "Kind words and sharing turn small surprises into big joy for everyone.",
@@ -105,43 +342,62 @@ object MoeStoryCatalog {
             title = "The Brave Girl",
             category = SkillCategory.VALUES,
             storeSection = BookStoreSection.RECOMMENDED,
-            rating = 4.5,
+            rating = 4.8,
+            baseReviewCount = 29,
+            priceCents = 299,
+            author = "Mariatu Koroma",
+            ageRange = "Ages 6–9",
+            classLevelTag = "MBSSE Class 2–3",
+            badgeLabel = "Popular in Salone",
+            learningHighlights = listOf(
+                "Empathy & caring for wildlife",
+                "Staying calm when leading friends",
+                "Animated lantern & firefly storybook scenes",
+            ),
             durationMinutes = 5,
             weekLabel = "Week 1",
-            summary = "Samba saw his friends near the mango tree, where Mariatu showed that quiet courage helps everyone feel safe.",
-            coverResId = R.drawable.book_cover_brave_girl,
+            summary = "Mariatu leads her friends calmly at dusk to help a shy woodland pangolin find its way home safely.",
+            coverResId = R.drawable.img_brave_girl_1797478455990,
             pages = listOf(
                 StoryPage(
-                    text = "Samba saw his friends near the forest path just before dusk, looking up at a tiny pangolin curled beside a mossy root.",
+                    text = "Just before dusk, Mariatu and her friends spotted a tiny pangolin curled softly beside a mossy tree root on the forest path.",
                     highlightWord = "pangolin",
                     highlightDefinition = "A pangolin is a gentle forest animal covered in protective scales.",
                     questionPromptPrefix = "The children spotted a tiny _______ curled near a mossy root.",
                     answerWord = "pangolin",
                     choices = listOf("pangolin", "elephant", "eagle"),
+                    sceneType = StorySceneType.BRAVE_PANGOLIN_PATH,
+                    sceneCaption = "Spotting a shy pangolin at golden dusk",
                 ),
                 StoryPage(
-                    text = "While the younger children stepped back in surprise, Mariatu knelt gently and reminded everyone to speak in calm, quiet whispers.",
+                    text = "While the younger children stepped back in surprise, Mariatu raised her warm lantern and reminded everyone to speak in calm whispers.",
                     highlightWord = "whispers",
                     highlightDefinition = "Whispers are very soft, quiet voices so you don't startle shy animals.",
                     questionPromptPrefix = "Mariatu asked everyone to speak in calm, quiet _______.",
                     answerWord = "whispers",
                     choices = listOf("whispers", "cheers", "drums"),
+                    sceneType = StorySceneType.BRAVE_LANTERN_WHISPER,
+                    sceneCaption = "Fireflies glow softly beside Mariatu's lantern",
                 ),
                 StoryPage(
-                    text = "Together they cleared dry branches from the trail so the shy woodland visitor could wander safely back home.",
+                    text = "Together they gently cleared dry branches from the trail so the shy woodland visitor could wander safely back home.",
                     highlightWord = "safely",
                     highlightDefinition = "Safely means protected from harm or danger.",
                     questionPromptPrefix = "They cleared the trail so the visitor could wander _______ home.",
                     answerWord = "safely",
                     choices = listOf("safely", "noisily", "quickly"),
+                    sceneType = StorySceneType.BRAVE_CLEAR_TRAIL,
+                    sceneCaption = "Clearing leaves along the moonlit trail",
                 ),
                 StoryPage(
-                    text = "That evening, Samba told the whole village how Mariatu's kindness and calm heart made her the bravest explorer of all.",
+                    text = "That evening, the whole village cheered how Mariatu's kindness and calm heart made her the bravest explorer of all.",
                     highlightWord = "bravest",
                     highlightDefinition = "Bravest means having the most courage to do the right thing calmly.",
                     questionPromptPrefix = "Mariatu's calm heart made her the _______ explorer of all.",
                     answerWord = "bravest",
                     choices = listOf("bravest", "fastest", "tallest"),
+                    sceneType = StorySceneType.BRAVE_VILLAGE_CHEER,
+                    sceneCaption = "Stars shine over the thankful village",
                 ),
             ),
             takeaway = "True bravery means staying calm, showing kindness, and looking out for others.",
@@ -153,6 +409,16 @@ object MoeStoryCatalog {
             storeSection = BookStoreSection.RECOMMENDED,
             isScienceAdventure = true,
             rating = 4.8,
+            baseReviewCount = 31,
+            priceCents = 249,
+            author = "Dr. Samuel Bangura",
+            ageRange = "Ages 6–9",
+            badgeLabel = "New Audio",
+            learningHighlights = listOf(
+                "Active listening & taking turns",
+                "Problem solving with friends",
+                "Interactive bridge-building animation",
+            ),
             durationMinutes = 4,
             weekLabel = "Week 1",
             summary = "Leo rushes across the river before hearing his friends' plan—until MiTicha shows how active listening solves puzzles faster.",
@@ -165,6 +431,8 @@ object MoeStoryCatalog {
                     questionPromptPrefix = "Three _______ stones had drifted apart across the brook.",
                     answerWord = "stepping",
                     choices = listOf("stepping", "floating", "singing"),
+                    sceneType = StorySceneType.BRIDGE_STEPPING_STONES,
+                    sceneCaption = "Drifting stones across the sparkling brook",
                 ),
                 StoryPage(
                     text = "Leo bounded forward with big ideas, talking over Little Bird and Turtle. Every stone wobbled when they pushed without a shared rhythm.",
@@ -173,6 +441,8 @@ object MoeStoryCatalog {
                     questionPromptPrefix = "The stones wobbled without a shared _______.",
                     answerWord = "rhythm",
                     choices = listOf("rhythm", "lantern", "ladder"),
+                    sceneType = StorySceneType.BRIDGE_WOBBLY_RHYTHM,
+                    sceneCaption = "Wobbly stones when everyone rushes at once",
                 ),
                 StoryPage(
                     text = "MiTicha tapped her glowing chest screen and smiled. 'Let's pause and hear one idea at a time,' she chimed softly.",
@@ -181,6 +451,8 @@ object MoeStoryCatalog {
                     questionPromptPrefix = "MiTicha suggested they _______ to hear one idea at a time.",
                     answerWord = "pause",
                     choices = listOf("pause", "shout", "race"),
+                    sceneType = StorySceneType.BRIDGE_PAUSING,
+                    sceneCaption = "MiTicha pulses calm listening waves",
                 ),
                 StoryPage(
                     text = "Turtle shared where the flattest rock lay, and Little Bird spotted a sturdy branch. Together, they built a steady crossing in half the time!",
@@ -189,6 +461,8 @@ object MoeStoryCatalog {
                     questionPromptPrefix = "Little Bird spotted a _______ branch to steady the crossing.",
                     answerWord = "sturdy",
                     choices = listOf("sturdy", "tiny", "crooked"),
+                    sceneType = StorySceneType.BRIDGE_BUILDING,
+                    sceneCaption = "Teamwork locks the sturdy bridge together",
                 ),
             ),
             takeaway = "Listening carefully turns separate ideas into teamwork.",
@@ -197,9 +471,19 @@ object MoeStoryCatalog {
             id = "story_word_garden",
             title = "Secrets of the Rhyme Garden",
             category = SkillCategory.READING,
-            storeSection = BookStoreSection.FUN_FAMILY,
+            storeSection = BookStoreSection.FOLKTALES_HERITAGE,
             isScienceAdventure = true,
             rating = 4.6,
+            baseReviewCount = 22,
+            priceCents = 199,
+            author = "MOE Phonics Studio",
+            ageRange = "Ages 5–7",
+            badgeLabel = "Phonics Pick",
+            learningHighlights = listOf(
+                "Rhyming word endings (-un sounds)",
+                "Early decoding and sight word spotting",
+                "Audio-assisted pronunciation prompts",
+            ),
             durationMinutes = 4,
             weekLabel = "Week 1",
             summary = "Explore rhyming clues and cheerful phonics puzzles to help MiTicha unlock the floating storybook gate.",
@@ -212,6 +496,8 @@ object MoeStoryCatalog {
                     questionPromptPrefix = "The brass gate stood deep inside the MOE _______.",
                     answerWord = "library",
                     choices = listOf("library", "kitchen", "harbor"),
+                    sceneType = StorySceneType.RHYME_GATE,
+                    sceneCaption = "Painted word tiles shine on the brass gate",
                 ),
                 StoryPage(
                     text = "'Look closely at the endings!' MiTicha whispered, adjusting her turquoise glasses. 'Three words sound alike, and one marches to its own beat.'",
@@ -220,6 +506,8 @@ object MoeStoryCatalog {
                     questionPromptPrefix = "Three words on the gate sounded _______.",
                     answerWord = "alike",
                     choices = listOf("alike", "silent", "frozen"),
+                    sceneType = StorySceneType.RHYME_SOUNDING,
+                    sceneCaption = "Spot which three endings sound alike",
                 ),
                 StoryPage(
                     text = "Leo sounded out each tile slowly: 'S-un, F-un, R-un... they all end in UN! Moon doesn't rhyme with Sun!'",
@@ -228,6 +516,8 @@ object MoeStoryCatalog {
                     questionPromptPrefix = "Leo spotted that Moon doesn't _______ with Sun.",
                     answerWord = "rhyme",
                     choices = listOf("rhyme", "shine", "bounce"),
+                    sceneType = StorySceneType.RHYME_MATCHING,
+                    sceneCaption = "SUN, FUN, and RUN glow in matching UN rhythm",
                 ),
                 StoryPage(
                     text = "As soon as Leo tapped the three rhyming tiles, the gate swung wide open, revealing shelves of glowing picture books waiting to be read.",
@@ -236,6 +526,8 @@ object MoeStoryCatalog {
                     questionPromptPrefix = "The gate swung open, _______ shelves of glowing picture books.",
                     answerWord = "revealing",
                     choices = listOf("revealing", "hiding", "closing"),
+                    sceneType = StorySceneType.RHYME_OPENING,
+                    sceneCaption = "The rhyme gate swings open to golden shelves",
                 ),
             ),
             takeaway = "Spotting word patterns and rhymes makes reading feel like solving a treasure map.",
@@ -247,10 +539,21 @@ object MoeStoryCatalog {
             storeSection = BookStoreSection.FUN_FAMILY,
             isScienceAdventure = true,
             rating = 4.9,
+            baseReviewCount = 38,
+            priceCents = 0,
+            author = "Kadiatu Mansaray",
+            ageRange = "Ages 5–8",
+            classLevelTag = "MBSSE Class 1–2",
+            badgeLabel = "Starter Math",
+            learningHighlights = listOf(
+                "Visual grouping: 2 rows of 4 make 8",
+                "Equal sharing & early division",
+                "Real-world picnic counting puzzles",
+            ),
             durationMinutes = 3,
             weekLabel = "Week 1",
             summary = "Count, group, and share warm blueberry muffins fairly at Leo's woodland picnic with family and friends.",
-            coverResId = R.drawable.book_cover_brave_girl,
+            coverResId = R.drawable.img_bakery_muffins_1797478455838,
             pages = listOf(
                 StoryPage(
                     text = "MiTicha carried a warm basket straight from the bakery. Inside sat 8 golden blueberry muffins arranged in two neat rows of four.",
@@ -259,6 +562,8 @@ object MoeStoryCatalog {
                     questionPromptPrefix = "The 8 muffins were _______ in two neat rows of four.",
                     answerWord = "arranged",
                     choices = listOf("arranged", "tossed", "hidden"),
+                    sceneType = StorySceneType.MATH_MUFFIN_GRID,
+                    sceneCaption = "Visual math: 2 neat rows of 4 muffins = 8",
                 ),
                 StoryPage(
                     text = "Four hungry friends gathered on the checkered blanket: Leo, MiTicha, Rabbit, and Fox. 'How do we make sure everyone gets the exact same share?' asked Fox.",
@@ -267,6 +572,8 @@ object MoeStoryCatalog {
                     questionPromptPrefix = "Fox wanted everyone to get the exact same _______.",
                     answerWord = "share",
                     choices = listOf("share", "plate", "hat"),
+                    sceneType = StorySceneType.MATH_BLANKET_FRIENDS,
+                    sceneCaption = "4 empty plates waiting on the picnic blanket",
                 ),
                 StoryPage(
                     text = "MiTicha handed out 1 muffin to each friend, leaving 4 in the basket. Then she handed out 1 more to each friend until the basket was empty.",
@@ -275,6 +582,8 @@ object MoeStoryCatalog {
                     questionPromptPrefix = "They shared equally until the basket was _______.",
                     answerWord = "empty",
                     choices = listOf("empty", "full", "sticky"),
+                    sceneType = StorySceneType.MATH_ONE_EACH,
+                    sceneCaption = "Sharing round by round: 8 - 4 = 4, then 0 left",
                 ),
                 StoryPage(
                     text = "Everyone counted their plates: 2 muffins each! Four groups of 2 make 8, and sharing fairly made every bite taste twice as sweet.",
@@ -283,9 +592,232 @@ object MoeStoryCatalog {
                     questionPromptPrefix = "Sharing _______ gave each of the four friends 2 muffins.",
                     answerWord = "fairly",
                     choices = listOf("fairly", "quietly", "slowly"),
+                    sceneType = StorySceneType.MATH_SHARING_FAIRLY,
+                    sceneCaption = "4 friends x 2 muffins each = 8!",
                 ),
             ),
             takeaway = "Division is simply sharing equally—8 shared among 4 gives 2 to each.",
         ),
+        MoeStory(
+            id = "story_mango_market_math",
+            title = "Mango Market Counting",
+            category = SkillCategory.NUMERACY,
+            storeSection = BookStoreSection.FUN_FAMILY,
+            isScienceAdventure = false,
+            rating = 4.8,
+            baseReviewCount = 27,
+            priceCents = 349,
+            author = "Aminata Kamara",
+            ageRange = "Ages 5–8",
+            badgeLabel = "Math Pack",
+            learningHighlights = listOf(
+                "Adding fruit baskets step by step",
+                "Skip counting by fives (5, 10)",
+                "Simple subtraction with mangoes",
+            ),
+            durationMinutes = 4,
+            weekLabel = "Week 2",
+            summary = "Add baskets of juicy mangoes and oranges step by step with Aminata at the morning market.",
+            coverResId = R.drawable.img_bakery_muffins_1797478455838,
+            pages = listOf(
+                StoryPage(
+                    text = "Aminata stacked 5 bright golden mangoes on the front mat and added 3 more sweet mangoes from her woven basket.",
+                    highlightWord = "added",
+                    highlightDefinition = "Added means putting two groups together to find the total number. 5 + 3 = 8!",
+                    questionPromptPrefix = "5 mangoes plus 3 more mangoes gives _______ mangoes altogether.",
+                    answerWord = "eight",
+                    choices = listOf("eight", "six", "ten"),
+                    sceneType = StorySceneType.MATH_MANGO_ADDITION,
+                    sceneCaption = "Count along: 5 golden mangoes + 3 more",
+                ),
+                StoryPage(
+                    text = "Her brother brought 10 round oranges packed in two tidy bags of five. Everyone counted by fives together: five, ten!",
+                    highlightWord = "counted",
+                    highlightDefinition = "Counting by fives (5, 10, 15) helps you add big groups much faster.",
+                    questionPromptPrefix = "Two bags with 5 oranges each make _______ oranges total.",
+                    answerWord = "ten",
+                    choices = listOf("ten", "seven", "twelve"),
+                    sceneType = StorySceneType.MATH_ORANGE_BAGS,
+                    sceneCaption = "Skip-counting fives: 5, then 10!",
+                ),
+                StoryPage(
+                    text = "A neighbor bought 4 mangoes for breakfast. From the 8 mangoes on the mat, 4 stayed behind shining in the warm sun.",
+                    highlightWord = "stayed",
+                    highlightDefinition = "When you take 4 away from 8, 4 remain. That is subtraction: 8 - 4 = 4.",
+                    questionPromptPrefix = "8 mangoes minus 4 sold leaves _______ mangoes left.",
+                    answerWord = "four",
+                    choices = listOf("four", "three", "five"),
+                    sceneType = StorySceneType.MATH_MANGO_SUBTRACTION,
+                    sceneCaption = "Take away 4 from 8 -> 4 mangoes shine!",
+                ),
+            ),
+            takeaway = "Grouping by fives and tens makes adding and subtracting at the market easy.",
+        ),
+        MoeStory(
+            id = "story_skip_counting_stones",
+            title = "Stepping-Stone Twos & Fives",
+            category = SkillCategory.NUMERACY,
+            storeSection = BookStoreSection.FOLKTALES_HERITAGE,
+            isScienceAdventure = true,
+            rating = 4.9,
+            baseReviewCount = 24,
+            priceCents = 299,
+            author = "MOE Numeracy Lab",
+            ageRange = "Ages 6–9",
+            badgeLabel = "Interactive",
+            learningHighlights = listOf(
+                "Skip-counting by twos across river stones",
+                "Combining groups of tens (10 + 10 = 20)",
+                "Animated jumping path puzzle",
+            ),
+            durationMinutes = 3,
+            weekLabel = "Week 2",
+            summary = "Hop across numbered river stones with Leo by skip-counting in 2s and finding missing number patterns.",
+            coverResId = R.drawable.img_dog_bone_1797478454246,
+            pages = listOf(
+                StoryPage(
+                    text = "Leo painted shiny numbers on river stones: 2, 4, 6, 8! Skipping one number each hop made crossing the stream feel like a dance.",
+                    highlightWord = "Skipping",
+                    highlightDefinition = "Skip-counting adds the same number every jump—like jumping by 2s: 2, 4, 6, 8, 10.",
+                    questionPromptPrefix = "Counting by twos: 2, 4, 6, and the next stone is _______.",
+                    answerWord = "eight",
+                    choices = listOf("eight", "seven", "nine"),
+                    sceneType = StorySceneType.MATH_SKIP_STONES,
+                    sceneCaption = "Hopping stones by twos: 2 -> 4 -> 6 -> 8",
+                ),
+                StoryPage(
+                    text = "At the end of the path stood a wooden bridge with 10 planks, then 10 more planks after the bend—twenty planks in total!",
+                    highlightWord = "total",
+                    highlightDefinition = "Total means the whole amount when you combine everything together: 10 + 10 = 20.",
+                    questionPromptPrefix = "Two bridge sections of 10 planks each make _______ planks.",
+                    answerWord = "twenty",
+                    choices = listOf("twenty", "twelve", "fifteen"),
+                    sceneType = StorySceneType.MATH_BRIDGE_TENS,
+                    sceneCaption = "10 bridge planks + 10 planks = 20!",
+                ),
+            ),
+            takeaway = "Number patterns help your brain spot answers quickly and build math confidence.",
+        ),
+        MoeStory(
+            id = "story_ola_scoreboard_tens",
+            title = "Ola's Scoreboard Tens",
+            category = SkillCategory.NUMERACY,
+            storeSection = BookStoreSection.FUN_FAMILY,
+            isScienceAdventure = true,
+            rating = 4.9,
+            baseReviewCount = 19,
+            priceCents = 399,
+            author = "Isatu Sesay",
+            ageRange = "Ages 6–10",
+            badgeLabel = "Sports Math",
+            learningHighlights = listOf(
+                "Adding points by tens and fives",
+                "Building teamwork on the pitch",
+                "Real-time scoreboard counting challenges",
+            ),
+            durationMinutes = 3,
+            weekLabel = "Week 2",
+            summary = "Add up goals in tens and twos with Ola's neighborhood football team during a sunny practice match.",
+            coverResId = R.drawable.img_ola_ball_1797478454164,
+            pages = listOf(
+                StoryPage(
+                    text = "Ola's team earned 10 points in the first half and 10 points in the second half. Together the chalkboard read twenty points!",
+                    highlightWord = "twenty",
+                    highlightDefinition = "Two groups of 10 equal 20. 10 + 10 = 20!",
+                    questionPromptPrefix = "10 points plus 10 more points gives _______ points total.",
+                    answerWord = "twenty",
+                    choices = listOf("twenty", "fifteen", "thirty"),
+                    sceneType = StorySceneType.MATH_SCOREBOARD_TENS,
+                    sceneCaption = "Scoreboard math: 10 + 10 = 20 points",
+                ),
+                StoryPage(
+                    text = "Then Mariatu passed the ball cleanly for a 5-point teamwork bonus, boosting their score to twenty-five!",
+                    highlightWord = "teamwork",
+                    highlightDefinition = "Teamwork means working happily together so everyone shines.",
+                    questionPromptPrefix = "Adding a 5-point _______ bonus raised 20 to 25!",
+                    answerWord = "teamwork",
+                    choices = listOf("teamwork", "sleepy", "rainy"),
+                    sceneType = StorySceneType.MATH_SCOREBOARD_BONUS,
+                    sceneCaption = "Bonus +5 jumps the meter from 20 to 25",
+                ),
+                StoryPage(
+                    text = "After practice, Ola counted 10 cones, 10 cones more, and 10 water bottles—thirty items packed neatly into two bags.",
+                    highlightWord = "thirty",
+                    highlightDefinition = "Three tens (10 + 10 + 10) equal thirty (30).",
+                    questionPromptPrefix = "Three groups of 10 make _______ items altogether.",
+                    answerWord = "thirty",
+                    choices = listOf("thirty", "twenty", "forty"),
+                    sceneType = StorySceneType.MATH_SCOREBOARD_TROPHY,
+                    sceneCaption = "Counting by tens: 10, 20, 30!",
+                ),
+            ),
+            takeaway = "Adding by tens and fives lets you keep score fast in sports and everyday play.",
+        ),
     )
+
+    fun seedReviewsFor(story: MoeStory): List<BookReview> {
+        val samplePrimary = when (story.category) {
+            SkillCategory.NUMERACY -> BookReview(
+                id = "seed_1_${story.id}",
+                storyId = story.id,
+                reviewerName = "Hawa T. · Parent",
+                stars = 5,
+                comment = "Visual counting scenes made ${story.title} click right away for my 6-year-old!",
+                tags = listOf("Great Math", "Easy to Read"),
+                createdAt = 1765000000000L,
+            )
+            SkillCategory.VALUES -> BookReview(
+                id = "seed_1_${story.id}",
+                storyId = story.id,
+                reviewerName = "Mr. Conteh · Class 2 Teacher",
+                stars = 5,
+                comment = "Our whole class talked about the moral and loved the read-aloud voice.",
+                tags = listOf("Teaches Values", "Great Audio"),
+                createdAt = 1765000000000L,
+            )
+            else -> BookReview(
+                id = "seed_1_${story.id}",
+                storyId = story.id,
+                reviewerName = "Fatmata K. · Parent",
+                stars = 5,
+                comment = "The interactive pages and word helper kept my child engaged from start to finish.",
+                tags = listOf("Fun Story", "Kid Loved It"),
+                createdAt = 1765000000000L,
+            )
+        }
+        val sampleSecondary = BookReview(
+            id = "seed_2_${story.id}",
+            storyId = story.id,
+            reviewerName = "Ibrahim D. · Uncle",
+            stars = if (story.rating >= 4.8) 5 else 4,
+            comment = "Worth unlocking for bedtime reading—works cleanly offline too.",
+            tags = listOf("Bedtime Favorite"),
+            createdAt = 1764800000000L,
+        )
+        return story.defaultReviews.ifEmpty { listOf(samplePrimary, sampleSecondary) }
+    }
+
+    fun combinedReviewsFor(
+        story: MoeStory,
+        userReviews: Map<String, BookReview>,
+    ): List<BookReview> {
+        val userReview = userReviews[story.id]
+        val seeds = seedReviewsFor(story)
+        return if (userReview != null) listOf(userReview) + seeds else seeds
+    }
+
+    fun effectiveRating(
+        story: MoeStory,
+        userReviews: Map<String, BookReview>,
+    ): Pair<Double, Int> {
+        val userReview = userReviews[story.id]
+        return if (userReview == null) {
+            story.rating to story.baseReviewCount
+        } else {
+            val totalScore = story.rating * story.baseReviewCount + userReview.stars
+            val totalCount = story.baseReviewCount + 1
+            val rounded = kotlin.math.round((totalScore / totalCount) * 10.0) / 10.0
+            rounded to totalCount
+        }
+    }
 }

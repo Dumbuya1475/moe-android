@@ -31,6 +31,11 @@ data class ChildProfile(
     val classLevel: Int,
     val avatarFilePath: String? = null,
     val createdAt: Long = System.currentTimeMillis(),
+    val dailyMinutesGoal: Int = 25,
+    val bedtimeLockEnabled: Boolean = true,
+    val offlineAutoDownloadEnabled: Boolean = true,
+    val autoReadAloudEnabled: Boolean = false,
+    val safeAiFilterEnabled: Boolean = true,
 ) {
     val firstName: String
         get() = name.trim().substringBefore(" ").ifBlank { name.trim() }
@@ -46,7 +51,38 @@ data class MoeUserSession(
     val mediaLevel: Int = 3,
     val recentlyViewedStoryIds: List<String> = emptyList(),
     val bookmarkedStoryIds: Set<String> = emptySet(),
-)
+    val soundEffectsEnabled: Boolean = true,
+    val voicePromptsEnabled: Boolean = true,
+    val purchasedStoryIds: Set<String> = DEFAULT_FREE_STARTER_IDS,
+    val cartStoryIds: Set<String> = emptySet(),
+    val downloadedStoryIds: Set<String> = emptySet(),
+    val userReviews: Map<String, BookReview> = emptyMap(),
+    val orderReceipts: List<BookOrderReceipt> = emptyList(),
+    val walletCreditCents: Int = 1500,
+    val hasActiveTermPass: Boolean = false,
+    val termPassCode: String? = null,
+) {
+    fun isStoryOwned(story: MoeStory): Boolean =
+        story.isFree || hasActiveTermPass || story.id in purchasedStoryIds
+
+    companion object {
+        val DEFAULT_FREE_STARTER_IDS = setOf(
+            "story_ola_and_ball",
+            "story_dog_and_bone",
+            "story_anansi_magic_pot",
+            "story_bakery_fractions",
+        )
+    }
+}
+
+sealed interface VoucherRedeemResult {
+    data class Success(
+        val receipt: BookOrderReceipt,
+        val voucherCode: String,
+    ) : VoucherRedeemResult
+
+    data object InvalidCode : VoucherRedeemResult
+}
 
 class MoePreferencesRepository(private val context: Context) {
 
@@ -59,6 +95,16 @@ class MoePreferencesRepository(private val context: Context) {
         val GAME_STARS = intPreferencesKey("game_stars")
         val RECENT_STORIES_JSON = stringPreferencesKey("recent_stories_json")
         val BOOKMARKS = stringSetPreferencesKey("bookmarked_story_ids")
+        val SOUND_EFFECTS_ENABLED = booleanPreferencesKey("sound_effects_enabled")
+        val VOICE_PROMPTS_ENABLED = booleanPreferencesKey("voice_prompts_enabled")
+        val PURCHASED_STORY_IDS = stringSetPreferencesKey("purchased_story_ids")
+        val CART_STORY_IDS = stringSetPreferencesKey("cart_story_ids")
+        val DOWNLOADED_STORY_IDS = stringSetPreferencesKey("downloaded_story_ids")
+        val USER_REVIEWS_JSON = stringPreferencesKey("user_reviews_json")
+        val ORDER_RECEIPTS_JSON = stringPreferencesKey("order_receipts_json")
+        val WALLET_CREDIT_CENTS = intPreferencesKey("wallet_credit_cents")
+        val HAS_ACTIVE_TERM_PASS = booleanPreferencesKey("has_active_term_pass")
+        val TERM_PASS_CODE = stringPreferencesKey("term_pass_code")
     }
 
     val sessionFlow: Flow<MoeUserSession> = context.moeDataStore.data
@@ -75,6 +121,16 @@ class MoePreferencesRepository(private val context: Context) {
                 gameStars = prefs[Keys.GAME_STARS] ?: 0,
                 recentlyViewedStoryIds = decodeStringList(prefs[Keys.RECENT_STORIES_JSON]),
                 bookmarkedStoryIds = prefs[Keys.BOOKMARKS] ?: emptySet(),
+                soundEffectsEnabled = prefs[Keys.SOUND_EFFECTS_ENABLED] ?: true,
+                voicePromptsEnabled = prefs[Keys.VOICE_PROMPTS_ENABLED] ?: true,
+                purchasedStoryIds = (prefs[Keys.PURCHASED_STORY_IDS] ?: emptySet()) + MoeUserSession.DEFAULT_FREE_STARTER_IDS,
+                cartStoryIds = prefs[Keys.CART_STORY_IDS] ?: emptySet(),
+                downloadedStoryIds = prefs[Keys.DOWNLOADED_STORY_IDS] ?: emptySet(),
+                userReviews = decodeReviews(prefs[Keys.USER_REVIEWS_JSON]),
+                orderReceipts = decodeReceipts(prefs[Keys.ORDER_RECEIPTS_JSON]),
+                walletCreditCents = prefs[Keys.WALLET_CREDIT_CENTS] ?: 1500,
+                hasActiveTermPass = prefs[Keys.HAS_ACTIVE_TERM_PASS] ?: false,
+                termPassCode = prefs[Keys.TERM_PASS_CODE]?.takeIf { it.isNotBlank() },
             )
         }
 
@@ -141,6 +197,63 @@ class MoePreferencesRepository(private val context: Context) {
         }
     }
 
+    suspend fun updateChildProfile(
+        childId: String,
+        name: String,
+        age: Int,
+        classLevel: Int,
+        pickedPhotoUri: Uri?,
+    ) {
+        val localAvatarPath = if (pickedPhotoUri != null) {
+            copyAvatarToInternalStorage(childId, pickedPhotoUri)
+        } else {
+            null
+        }
+        context.moeDataStore.edit { prefs ->
+            val current = decodeChildren(prefs[Keys.CHILDREN_JSON])
+            val updated = current.map { existing ->
+                if (existing.id == childId) {
+                    existing.copy(
+                        name = name.trim(),
+                        age = age,
+                        classLevel = classLevel,
+                        avatarFilePath = localAvatarPath ?: existing.avatarFilePath,
+                    )
+                } else {
+                    existing
+                }
+            }
+            prefs[Keys.CHILDREN_JSON] = encodeChildren(updated)
+        }
+    }
+
+    suspend fun updateChildRoutine(
+        childId: String,
+        dailyMinutesGoal: Int,
+        bedtimeLockEnabled: Boolean,
+        offlineAutoDownloadEnabled: Boolean,
+        autoReadAloudEnabled: Boolean,
+        safeAiFilterEnabled: Boolean,
+    ) {
+        context.moeDataStore.edit { prefs ->
+            val current = decodeChildren(prefs[Keys.CHILDREN_JSON])
+            val updated = current.map { existing ->
+                if (existing.id == childId) {
+                    existing.copy(
+                        dailyMinutesGoal = dailyMinutesGoal,
+                        bedtimeLockEnabled = bedtimeLockEnabled,
+                        offlineAutoDownloadEnabled = offlineAutoDownloadEnabled,
+                        autoReadAloudEnabled = autoReadAloudEnabled,
+                        safeAiFilterEnabled = safeAiFilterEnabled,
+                    )
+                } else {
+                    existing
+                }
+            }
+            prefs[Keys.CHILDREN_JSON] = encodeChildren(updated)
+        }
+    }
+
     suspend fun removeChildProfile(childId: String) {
         context.moeDataStore.edit { prefs ->
             val current = decodeChildren(prefs[Keys.CHILDREN_JSON])
@@ -169,6 +282,181 @@ class MoePreferencesRepository(private val context: Context) {
             val current = prefs[Keys.BOOKMARKS] ?: emptySet()
             prefs[Keys.BOOKMARKS] = if (storyId in current) current - storyId else current + storyId
         }
+    }
+
+    suspend fun setSensoryAudio(soundEffects: Boolean, voicePrompts: Boolean) {
+        context.moeDataStore.edit { prefs ->
+            prefs[Keys.SOUND_EFFECTS_ENABLED] = soundEffects
+            prefs[Keys.VOICE_PROMPTS_ENABLED] = voicePrompts
+        }
+    }
+
+    suspend fun toggleCartItem(storyId: String) {
+        context.moeDataStore.edit { prefs ->
+            val current = prefs[Keys.CART_STORY_IDS] ?: emptySet()
+            prefs[Keys.CART_STORY_IDS] = if (storyId in current) current - storyId else current + storyId
+        }
+    }
+
+    suspend fun removeFromCart(storyId: String) {
+        context.moeDataStore.edit { prefs ->
+            val current = prefs[Keys.CART_STORY_IDS] ?: emptySet()
+            prefs[Keys.CART_STORY_IDS] = current - storyId
+        }
+    }
+
+    suspend fun toggleOfflineDownload(storyId: String) {
+        context.moeDataStore.edit { prefs ->
+            val current = prefs[Keys.DOWNLOADED_STORY_IDS] ?: emptySet()
+            prefs[Keys.DOWNLOADED_STORY_IDS] = if (storyId in current) current - storyId else current + storyId
+        }
+    }
+
+    suspend fun topUpWallet(amountCents: Int = 1000) {
+        context.moeDataStore.edit { prefs ->
+            val current = prefs[Keys.WALLET_CREDIT_CENTS] ?: 1500
+            prefs[Keys.WALLET_CREDIT_CENTS] = current + amountCents
+        }
+    }
+
+    suspend fun submitBookReview(
+        storyId: String,
+        reviewerName: String,
+        stars: Int,
+        comment: String,
+        tags: List<String>,
+    ) {
+        val review = BookReview(
+            id = "user_$storyId",
+            storyId = storyId,
+            reviewerName = reviewerName.trim().ifBlank { "Family Reviewer" },
+            stars = stars.coerceIn(1, 5),
+            comment = comment.trim(),
+            tags = tags,
+            isUserReview = true,
+            createdAt = System.currentTimeMillis(),
+        )
+        context.moeDataStore.edit { prefs ->
+            val current = decodeReviews(prefs[Keys.USER_REVIEWS_JSON]).toMutableMap()
+            current[storyId] = review
+            prefs[Keys.USER_REVIEWS_JSON] = encodeReviews(current)
+        }
+    }
+
+    suspend fun completePurchase(
+        storyIds: List<String>,
+        totalCents: Int,
+        discountCents: Int,
+        paymentMethod: String,
+        promoCode: String?,
+        deductWallet: Boolean,
+    ): BookOrderReceipt {
+        val orderCode = "MOE-${(10000..99999).random()}"
+        val receipt = BookOrderReceipt(
+            orderId = orderCode,
+            storyIds = storyIds.distinct(),
+            totalCents = totalCents,
+            discountCents = discountCents,
+            paymentMethod = paymentMethod,
+            promoCode = promoCode?.takeIf { it.isNotBlank() },
+            purchasedAt = System.currentTimeMillis(),
+        )
+        context.moeDataStore.edit { prefs ->
+            val existingOwned = (prefs[Keys.PURCHASED_STORY_IDS] ?: emptySet()) + MoeUserSession.DEFAULT_FREE_STARTER_IDS
+            prefs[Keys.PURCHASED_STORY_IDS] = existingOwned + storyIds
+
+            val existingCart = prefs[Keys.CART_STORY_IDS] ?: emptySet()
+            prefs[Keys.CART_STORY_IDS] = existingCart - storyIds.toSet()
+
+            val existingDownloaded = prefs[Keys.DOWNLOADED_STORY_IDS] ?: emptySet()
+            prefs[Keys.DOWNLOADED_STORY_IDS] = existingDownloaded + storyIds
+
+            if (deductWallet) {
+                val wallet = prefs[Keys.WALLET_CREDIT_CENTS] ?: 1500
+                prefs[Keys.WALLET_CREDIT_CENTS] = (wallet - totalCents).coerceAtLeast(0)
+            }
+
+            val existingReceipts = decodeReceipts(prefs[Keys.ORDER_RECEIPTS_JSON])
+            prefs[Keys.ORDER_RECEIPTS_JSON] = encodeReceipts(listOf(receipt) + existingReceipts)
+        }
+        return receipt
+    }
+
+    suspend fun purchaseTermPass(
+        allStoryIds: List<String>,
+        totalUnits: Int,
+        discountUnits: Int,
+        paymentMethod: String,
+        promoCode: String?,
+        deductWallet: Boolean,
+    ): BookOrderReceipt {
+        val orderCode = "TERM-${(10000..99999).random()}"
+        val receipt = BookOrderReceipt(
+            orderId = orderCode,
+            storyIds = allStoryIds.distinct(),
+            totalCents = totalUnits,
+            discountCents = discountUnits,
+            paymentMethod = paymentMethod,
+            promoCode = promoCode?.takeIf { it.isNotBlank() },
+            purchasedAt = System.currentTimeMillis(),
+        )
+        context.moeDataStore.edit { prefs ->
+            prefs[Keys.HAS_ACTIVE_TERM_PASS] = true
+            prefs[Keys.TERM_PASS_CODE] = orderCode
+            val existingOwned = (prefs[Keys.PURCHASED_STORY_IDS] ?: emptySet()) + MoeUserSession.DEFAULT_FREE_STARTER_IDS
+            prefs[Keys.PURCHASED_STORY_IDS] = existingOwned + allStoryIds
+            prefs[Keys.CART_STORY_IDS] = emptySet()
+            val existingDownloaded = prefs[Keys.DOWNLOADED_STORY_IDS] ?: emptySet()
+            prefs[Keys.DOWNLOADED_STORY_IDS] = existingDownloaded + allStoryIds
+
+            if (deductWallet) {
+                val wallet = prefs[Keys.WALLET_CREDIT_CENTS] ?: 1500
+                prefs[Keys.WALLET_CREDIT_CENTS] = (wallet - totalUnits).coerceAtLeast(0)
+            }
+
+            val existingReceipts = decodeReceipts(prefs[Keys.ORDER_RECEIPTS_JSON])
+            prefs[Keys.ORDER_RECEIPTS_JSON] = encodeReceipts(listOf(receipt) + existingReceipts)
+        }
+        return receipt
+    }
+
+    suspend fun redeemVoucherCode(
+        rawCode: String,
+        allStoryIds: List<String>,
+    ): VoucherRedeemResult {
+        val normalized = rawCode.trim().uppercase()
+        val presetCodes = setOf(
+            "MOE-SL-2026",
+            "MOE-TERM-FREE",
+            "SALONE-SCHOOL",
+            "DIASPORA-GIFT",
+        )
+        val patternValid = Regex("^(MOE|SL|SALONE)-[A-Z0-9]{2,8}-[A-Z0-9]{2,8}$").matches(normalized)
+        if (normalized !in presetCodes && !patternValid) {
+            return VoucherRedeemResult.InvalidCode
+        }
+
+        val receipt = BookOrderReceipt(
+            orderId = "VCH-${(10000..99999).random()}",
+            storyIds = allStoryIds.distinct(),
+            totalCents = 0,
+            discountCents = MoeStoryCatalog.TERM_PASS_PRICE_UNITS,
+            paymentMethod = "School / Diaspora Voucher",
+            promoCode = normalized,
+            purchasedAt = System.currentTimeMillis(),
+        )
+        context.moeDataStore.edit { prefs ->
+            prefs[Keys.HAS_ACTIVE_TERM_PASS] = true
+            prefs[Keys.TERM_PASS_CODE] = normalized
+            val existingOwned = (prefs[Keys.PURCHASED_STORY_IDS] ?: emptySet()) + MoeUserSession.DEFAULT_FREE_STARTER_IDS
+            prefs[Keys.PURCHASED_STORY_IDS] = existingOwned + allStoryIds
+            prefs[Keys.CART_STORY_IDS] = emptySet()
+            val existingDownloaded = prefs[Keys.DOWNLOADED_STORY_IDS] ?: emptySet()
+            prefs[Keys.DOWNLOADED_STORY_IDS] = existingDownloaded + allStoryIds
+            val existingReceipts = decodeReceipts(prefs[Keys.ORDER_RECEIPTS_JSON])
+            prefs[Keys.ORDER_RECEIPTS_JSON] = encodeReceipts(listOf(receipt) + existingReceipts)
+        }
+        return VoucherRedeemResult.Success(receipt = receipt, voucherCode = normalized)
     }
 
     private suspend fun copyAvatarToInternalStorage(childId: String, uri: Uri): String? =
@@ -200,6 +488,11 @@ class MoePreferencesRepository(private val context: Context) {
                             classLevel = obj.getInt("classLevel"),
                             avatarFilePath = obj.optString("avatarFilePath").takeIf { it.isNotBlank() },
                             createdAt = obj.optLong("createdAt", 0L),
+                            dailyMinutesGoal = obj.optInt("dailyMinutesGoal", 25),
+                            bedtimeLockEnabled = obj.optBoolean("bedtimeLockEnabled", true),
+                            offlineAutoDownloadEnabled = obj.optBoolean("offlineAutoDownloadEnabled", true),
+                            autoReadAloudEnabled = obj.optBoolean("autoReadAloudEnabled", false),
+                            safeAiFilterEnabled = obj.optBoolean("safeAiFilterEnabled", true),
                         ),
                     )
                 }
@@ -218,6 +511,11 @@ class MoePreferencesRepository(private val context: Context) {
                     put("classLevel", child.classLevel)
                     put("avatarFilePath", child.avatarFilePath ?: "")
                     put("createdAt", child.createdAt)
+                    put("dailyMinutesGoal", child.dailyMinutesGoal)
+                    put("bedtimeLockEnabled", child.bedtimeLockEnabled)
+                    put("offlineAutoDownloadEnabled", child.offlineAutoDownloadEnabled)
+                    put("autoReadAloudEnabled", child.autoReadAloudEnabled)
+                    put("safeAiFilterEnabled", child.safeAiFilterEnabled)
                 },
             )
         }
@@ -258,5 +556,113 @@ class MoePreferencesRepository(private val context: Context) {
         val obj = JSONObject()
         map.forEach { (k, v) -> obj.put(k, v) }
         return obj.toString()
+    }
+
+    private fun decodeReviews(raw: String?): Map<String, BookReview> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return runCatching {
+            val array = JSONArray(raw)
+            buildMap {
+                for (i in 0 until array.length()) {
+                    val obj = array.getJSONObject(i)
+                    val tagsArray = obj.optJSONArray("tags")
+                    val tags = buildList {
+                        if (tagsArray != null) {
+                            for (t in 0 until tagsArray.length()) {
+                                add(tagsArray.getString(t))
+                            }
+                        }
+                    }
+                    val storyId = obj.getString("storyId")
+                    put(
+                        storyId,
+                        BookReview(
+                            id = obj.getString("id"),
+                            storyId = storyId,
+                            reviewerName = obj.getString("reviewerName"),
+                            stars = obj.getInt("stars"),
+                            comment = obj.optString("comment", ""),
+                            tags = tags,
+                            isUserReview = obj.optBoolean("isUserReview", true),
+                            createdAt = obj.optLong("createdAt", 0L),
+                        ),
+                    )
+                }
+            }
+        }.getOrDefault(emptyMap())
+    }
+
+    private fun encodeReviews(reviews: Map<String, BookReview>): String {
+        val array = JSONArray()
+        reviews.values.forEach { review ->
+            array.put(
+                JSONObject().apply {
+                    put("id", review.id)
+                    put("storyId", review.storyId)
+                    put("reviewerName", review.reviewerName)
+                    put("stars", review.stars)
+                    put("comment", review.comment)
+                    put("tags", JSONArray(review.tags))
+                    put("isUserReview", review.isUserReview)
+                    put("createdAt", review.createdAt)
+                },
+            )
+        }
+        return array.toString()
+    }
+
+    private fun decodeReceipts(raw: String?): List<BookOrderReceipt> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val array = JSONArray(raw)
+            buildList {
+                for (i in 0 until array.length()) {
+                    val obj = array.getJSONObject(i)
+                    val idsArray = obj.optJSONArray("storyIds")
+                    val storyIds = buildList {
+                        if (idsArray != null) {
+                            for (s in 0 until idsArray.length()) {
+                                add(idsArray.getString(s))
+                            }
+                        }
+                    }
+                    add(
+                        BookOrderReceipt(
+                            orderId = obj.getString("orderId"),
+                            storyIds = storyIds,
+                            totalCents = obj.getInt("totalCents"),
+                            discountCents = obj.optInt("discountCents", 0),
+                            paymentMethod = obj.getString("paymentMethod"),
+                            promoCode = obj.optString("promoCode").takeIf { it.isNotBlank() },
+                            purchasedAt = obj.optLong("purchasedAt", 0L),
+                        ),
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun encodeReceipts(receipts: List<BookOrderReceipt>): String {
+        val array = JSONArray()
+        receipts.forEach { receipt ->
+            array.put(
+                JSONObject().apply {
+                    put("orderId", receipt.orderId)
+                    put("storyIds", JSONArray(receipt.storyIds))
+                    put("totalCents", receipt.totalCents)
+                    put("discountCents", receipt.discountCents)
+                    put("paymentMethod", receipt.paymentMethod)
+                    put("promoCode", receipt.promoCode ?: "")
+                    put("purchasedAt", receipt.purchasedAt)
+                },
+            )
+        }
+        return array.toString()
+    }
+
+    suspend fun resetAllPreferences() {
+        withContext(Dispatchers.IO) {
+            context.moeDataStore.edit { it.clear() }
+        }
     }
 }
