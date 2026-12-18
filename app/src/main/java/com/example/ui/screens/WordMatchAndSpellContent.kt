@@ -1400,7 +1400,7 @@ private fun KrioQuizBoard(
                             .heightIn(min = 48.dp)
                             .testTag("krio_quiz_hear_button"),
                     ) {
-                        Icon(Icons.Rounded.VolumeUp, contentDescription = null, tint = MoeNavy, modifier = Modifier.size(18.dp))
+                        Icon(Icons.AutoMirrored.Rounded.VolumeUp, contentDescription = null, tint = MoeNavy, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(stringResource(R.string.krio_quiz_hear_krio), color = MoeNavy)
                     }

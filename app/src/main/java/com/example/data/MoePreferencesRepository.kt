@@ -61,6 +61,8 @@ data class MoeUserSession(
     val walletCreditCents: Int = 1500,
     val hasActiveTermPass: Boolean = false,
     val termPassCode: String? = null,
+    val practiceSpellingWords: Set<String> = emptySet(),
+    val knownReadingWords: Set<String> = emptySet(),
 ) {
     fun isStoryOwned(story: MoeStory): Boolean =
         story.isFree || hasActiveTermPass || story.id in purchasedStoryIds
@@ -105,6 +107,8 @@ class MoePreferencesRepository(private val context: Context) {
         val WALLET_CREDIT_CENTS = intPreferencesKey("wallet_credit_cents")
         val HAS_ACTIVE_TERM_PASS = booleanPreferencesKey("has_active_term_pass")
         val TERM_PASS_CODE = stringPreferencesKey("term_pass_code")
+        val PRACTICE_SPELLING_WORDS = stringSetPreferencesKey("practice_spelling_words")
+        val KNOWN_READING_WORDS = stringSetPreferencesKey("known_reading_words")
     }
 
     val sessionFlow: Flow<MoeUserSession> = context.moeDataStore.data
@@ -131,6 +135,8 @@ class MoePreferencesRepository(private val context: Context) {
                 walletCreditCents = prefs[Keys.WALLET_CREDIT_CENTS] ?: 1500,
                 hasActiveTermPass = prefs[Keys.HAS_ACTIVE_TERM_PASS] ?: false,
                 termPassCode = prefs[Keys.TERM_PASS_CODE]?.takeIf { it.isNotBlank() },
+                practiceSpellingWords = prefs[Keys.PRACTICE_SPELLING_WORDS] ?: emptySet(),
+                knownReadingWords = prefs[Keys.KNOWN_READING_WORDS] ?: emptySet(),
             )
         }
 
@@ -166,6 +172,45 @@ class MoePreferencesRepository(private val context: Context) {
     suspend fun addGameStar(points: Int = 1) {
         context.moeDataStore.edit { prefs ->
             prefs[Keys.GAME_STARS] = (prefs[Keys.GAME_STARS] ?: 0) + points
+        }
+    }
+
+    suspend fun savePracticeSpellingWord(word: String) {
+        val clean = word.trim().filter { it.isLetter() }.lowercase()
+        if (clean.length < 2) return
+        context.moeDataStore.edit { prefs ->
+            val current = prefs[Keys.PRACTICE_SPELLING_WORDS] ?: emptySet()
+            prefs[Keys.PRACTICE_SPELLING_WORDS] = current + clean
+        }
+    }
+
+    suspend fun removePracticeSpellingWord(word: String) {
+        val clean = word.trim().filter { it.isLetter() }.lowercase()
+        context.moeDataStore.edit { prefs ->
+            val current = prefs[Keys.PRACTICE_SPELLING_WORDS] ?: emptySet()
+            prefs[Keys.PRACTICE_SPELLING_WORDS] = current - clean
+        }
+    }
+
+    suspend fun markReadingWordKnown(word: String) {
+        val clean = word.trim().filter { it.isLetter() }.lowercase()
+        if (clean.isEmpty()) return
+        context.moeDataStore.edit { prefs ->
+            val current = prefs[Keys.KNOWN_READING_WORDS] ?: emptySet()
+            prefs[Keys.KNOWN_READING_WORDS] = current + clean
+        }
+    }
+
+    suspend fun markReadingWordNeedsHelp(word: String) {
+        val clean = word.trim().filter { it.isLetter() }.lowercase()
+        if (clean.isEmpty()) return
+        context.moeDataStore.edit { prefs ->
+            val known = prefs[Keys.KNOWN_READING_WORDS] ?: emptySet()
+            prefs[Keys.KNOWN_READING_WORDS] = known - clean
+            if (clean.length >= 2) {
+                val practice = prefs[Keys.PRACTICE_SPELLING_WORDS] ?: emptySet()
+                prefs[Keys.PRACTICE_SPELLING_WORDS] = practice + clean
+            }
         }
     }
 

@@ -85,8 +85,6 @@ data class MoeUiState(
     val gamesModeIsMediaDetective: Boolean = false,
     val gamesInitialWordMode: WordGameMode = WordGameMode.WORD_MATCH,
     val preferStorySpelling: Boolean = false,
-    val preferStorySpelling: Boolean = false,
-    val gamesInitialWordMode: WordGameMode = WordGameMode.WORD_MATCH,
     val buddyMessages: List<BuddyMessage> = listOf(
         BuddyMessage(
             id = "welcome_buddy",
@@ -123,6 +121,8 @@ private data class ParentUiControls(
     @param:StringRes val addChildErrorRes: Int? = null,
     val isMenuOpen: Boolean = false,
     val gamesModeIsMediaDetective: Boolean = false,
+    val gamesInitialWordMode: WordGameMode = WordGameMode.WORD_MATCH,
+    val preferStorySpelling: Boolean = false,
     val buddyMessages: List<BuddyMessage> = listOf(
         BuddyMessage(
             id = "welcome_buddy",

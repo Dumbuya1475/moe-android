@@ -127,6 +127,8 @@ fun ChildShellScreen(
     session: MoeUserSession,
     allStories: List<MoeStory>,
     gamesModeIsMediaDetective: Boolean,
+    gamesInitialWordMode: WordGameMode = WordGameMode.WORD_MATCH,
+    preferStorySpelling: Boolean = false,
     buddyMessages: List<BuddyMessage>,
     isMenuOpen: Boolean,
     onSelectChildTab: (ChildTab, Boolean) -> Unit,
@@ -134,6 +136,7 @@ fun ChildShellScreen(
     onToggleBookmark: (String) -> Unit,
     onToggleSensoryAudio: () -> Unit = {},
     onAwardGameStar: () -> Unit,
+    onRemovePracticeWord: (String) -> Unit = {},
     onAskMiTicha: (String) -> Unit,
     onOpenMenu: () -> Unit,
     onCloseMenu: () -> Unit,
@@ -350,8 +353,19 @@ fun ChildShellScreen(
                         modifier = contentModifier,
                     )
                 } else {
+                    val activeChild = session.children.firstOrNull { it.id == session.activeChildId }
+                        ?: session.children.firstOrNull()
+                    val touchedIds = (listOfNotNull(session.currentReadingStoryId) + session.recentlyViewedStoryIds).distinct()
                     WordMatchAndSpellScreen(
+                        initialMode = gamesInitialWordMode,
+                        preferStoryWords = preferStorySpelling,
                         totalStars = session.gameStars,
+                        activeChildName = activeChild?.firstName,
+                        activeChildAge = activeChild?.age,
+                        allStories = allStories,
+                        touchedStoryIds = touchedIds,
+                        practiceSpellingWords = session.practiceSpellingWords,
+                        onRemovePracticeWord = onRemovePracticeWord,
                         onAwardStar = onAwardGameStar,
                         modifier = contentModifier,
                     )

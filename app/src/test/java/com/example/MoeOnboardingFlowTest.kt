@@ -1,6 +1,7 @@
 package com.example
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -9,6 +10,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
@@ -112,8 +114,12 @@ class MoeOnboardingFlowTest {
         waitForText("Word Match & Spell")
         composeTestRule.onNodeWithText("Word Match & Spell").assertIsDisplayed()
         composeTestRule.onNodeWithTag("game_pill_spelling_sprint").performClick()
-        waitForTag("spelling_picture_card")
+        waitForTag("spelling_sprint_list")
+        composeTestRule.onNodeWithTag("spelling_sprint_list")
+            .performScrollToNode(hasTestTag("spelling_picture_card"))
         composeTestRule.onNodeWithTag("spelling_picture_card").assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithTag("spelling_sprint_list")
+            .performScrollToNode(hasTestTag("spelling_vowel_U"))
         composeTestRule.onNodeWithTag("spelling_vowel_U").performClick()
         composeTestRule.waitForIdle()
 
@@ -243,5 +249,111 @@ class MoeOnboardingFlowTest {
         composeTestRule.onNodeWithTag("voucher_done_button").performClick()
         waitForTag("bookstore_term_pass_active_card")
         composeTestRule.onNodeWithTag("bookstore_term_pass_active_card").assertIsDisplayed()
+    }
+
+    @Test
+    fun `child reading modes highlight words, save tricky words for spelling, and track solo known words`() {
+        skipOnboardingToParentHome()
+
+        // Switch to Child Mode -> open Ola and the Ball story
+        composeTestRule.onNodeWithTag("parent_home_menu_button").performClick()
+        waitForTag("menu_switch_to_child")
+        composeTestRule.onNodeWithTag("menu_switch_to_child").performClick()
+        waitForTag("child_home_vertical_list")
+
+        composeTestRule.onNodeWithTag("child_home_vertical_list")
+            .performScrollToNode(hasTestTag("child_home_pick_story_row"))
+        composeTestRule.onNodeWithTag("pick_story_story_ola_and_ball").performClick()
+        waitForTag("reading_mode_tts")
+
+        // 1. Read Aloud mode -> start TTS / visual word-by-word highlight
+        composeTestRule.onNodeWithTag("reading_mode_tts").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("reading_audio_circle_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("reading_audio_circle_button").performClick()
+        composeTestRule.waitForIdle()
+
+        // 2. Solo Check mode -> Next Word marks words as Known; tapping a word marks Needs Help (NOT Known)
+        composeTestRule.onNodeWithTag("reading_mode_solo_check").performClick()
+        waitForTag("solo_next_word_button")
+        composeTestRule.onNodeWithTag("solo_next_word_button").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("solo_known_count_badge")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("Known: 1/", substring = true)
+
+        // Tapping a word in Solo Check speaks it for help and marks it NOT Known
+        composeTestRule.onNodeWithTag("reading_passage_text").performScrollTo().performClick()
+        waitForTag("reading_word_feedback_banner")
+        composeTestRule.onNodeWithTag("solo_help_count_badge")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("Needs Help: 1", substring = true)
+
+        // 3. Tap Help mode -> tap any word to hear it & save it for Spelling Practice -> open Spelling Sprint
+        composeTestRule.onNodeWithTag("reading_mode_tap_help").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("reading_passage_text").performScrollTo().performClick()
+        waitForTag("reading_saved_spelling_card")
+        composeTestRule.onNodeWithTag("reading_practice_spelling_button")
+            .performScrollTo()
+            .performClick()
+
+        waitForTag("spelling_sprint_list")
+        composeTestRule.onNodeWithTag("spelling_sprint_list")
+            .performScrollToNode(hasTestTag("spelling_from_story_badge"))
+        composeTestRule.onNodeWithTag("spelling_from_story_badge").assertIsDisplayed()
+    }
+
+    @Test
+    fun `word games tailor difficulty by child age, shuffle random mixes, and feature story words`() {
+        skipOnboardingToParentHome()
+
+        // Switch to Child Mode -> open Word Match & Spell
+        composeTestRule.onNodeWithTag("parent_home_menu_button").performClick()
+        waitForTag("menu_switch_to_child")
+        composeTestRule.onNodeWithTag("menu_switch_to_child").performClick()
+        waitForTag("child_home_vertical_list")
+
+        composeTestRule.onNodeWithTag("child_home_vertical_list")
+            .performScrollToNode(hasTestTag("tile_word_games"))
+        composeTestRule.onNodeWithTag("tile_word_games").performClick()
+        waitForTag("games_tailored_banner")
+
+        // Switch age tiers and verify Word Match shuffles to a fresh random mix
+        composeTestRule.onNodeWithTag("age_tier_early").performClick()
+        composeTestRule.onNodeWithTag("word_match_list")
+            .performScrollToNode(hasTestTag("word_match_shuffle_button"))
+        waitForText("Early Explorers (3–5)")
+        composeTestRule.onNodeWithTag("age_tier_older").performClick()
+        waitForText("Super Scholars (8+)")
+        composeTestRule.onNodeWithTag("word_match_shuffle_button").performClick()
+        composeTestRule.waitForIdle()
+
+        // Switch to Spelling Sprint -> filter to Story Words (featured + touched words) and shuffle
+        composeTestRule.onNodeWithTag("game_pill_spelling_sprint").performClick()
+        waitForTag("spelling_filter_story_words")
+        composeTestRule.onNodeWithTag("spelling_filter_story_words").performClick()
+        composeTestRule.onNodeWithTag("spelling_sprint_list")
+            .performScrollToNode(hasTestTag("spelling_from_story_badge"))
+        composeTestRule.onNodeWithTag("spelling_from_story_badge").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("spelling_sprint_list")
+            .performScrollToNode(hasTestTag("spelling_random_button"))
+        composeTestRule.onNodeWithTag("spelling_random_button").performClick()
+        composeTestRule.waitForIdle()
+
+        // Switch to Krio Quiz -> verify question prompt and randomize mix
+        composeTestRule.onNodeWithTag("game_pill_krio_quiz").performClick()
+        waitForTag("krio_quiz_list")
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("krio_quiz_prompt_word").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("krio_quiz_list")
+            .performScrollToNode(hasTestTag("krio_quiz_shuffle_button"))
+        composeTestRule.onNodeWithTag("krio_quiz_shuffle_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("krio_quiz_list")
+            .performScrollToIndex(0)
+        composeTestRule.onNodeWithTag("krio_quiz_prompt_word").assertIsDisplayed()
     }
 }

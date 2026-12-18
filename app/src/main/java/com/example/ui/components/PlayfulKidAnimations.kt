@@ -411,6 +411,235 @@ private fun DrawScope.drawPictureById(
             )
         }
 
+        "food" -> {
+            // Warm Sierra Leone mango / market basket illustration
+            drawCircle(color = Color(0xFFFFF3E0), radius = r * 0.90f, center = c)
+            drawOval(
+                color = Color(0xFFFFB300),
+                topLeft = Offset(c.x - r * 0.56f, c.y - r * 0.34f + bob * 0.5f),
+                size = Size(r * 1.12f, r * 0.78f),
+            )
+            drawOval(
+                color = Color(0xFFFF8F00),
+                topLeft = Offset(c.x - r * 0.16f, c.y - r * 0.24f + bob * 0.5f),
+                size = Size(r * 0.60f, r * 0.54f),
+            )
+            drawOval(
+                color = MoeProgressGreen,
+                topLeft = Offset(c.x - r * 0.04f, c.y - r * 0.60f + bob * 0.5f),
+                size = Size(r * 0.48f, r * 0.26f),
+            )
+            drawFourPointSparkle(
+                center = Offset(c.x - r * 0.52f, c.y - r * 0.48f - bob * 0.3f),
+                radius = r * 0.18f,
+                color = MoeAmberAccent,
+            )
+        }
+
+        "home" -> {
+            // Cozy family house with sunny roof and door
+            drawCircle(color = Color(0xFFE3F2FD), radius = r * 0.90f, center = c)
+            val roof = Path().apply {
+                moveTo(c.x, c.y - r * 0.72f + bob * 0.3f)
+                lineTo(c.x - r * 0.72f, c.y - r * 0.06f + bob * 0.3f)
+                lineTo(c.x + r * 0.72f, c.y - r * 0.06f + bob * 0.3f)
+                close()
+            }
+            drawPath(roof, color = Color(0xFFD86B27))
+            drawRoundRect(
+                color = Color(0xFFFFF8E1),
+                topLeft = Offset(c.x - r * 0.54f, c.y - r * 0.08f + bob * 0.3f),
+                size = Size(r * 1.08f, r * 0.72f),
+                cornerRadius = CornerRadius(r * 0.08f, r * 0.08f),
+            )
+            drawRoundRect(
+                color = MoeNavy,
+                topLeft = Offset(c.x - r * 0.16f, c.y + r * 0.16f + bob * 0.3f),
+                size = Size(r * 0.32f, r * 0.48f),
+                cornerRadius = CornerRadius(r * 0.06f, r * 0.06f),
+            )
+            drawCircle(color = MoeAmberAccent, radius = r * 0.045f, center = Offset(c.x + r * 0.08f, c.y + r * 0.42f + bob * 0.3f))
+        }
+
+        "school" -> {
+            // Cheerful school bell & pencil badge
+            drawCircle(color = Color(0xFFE8EAF6), radius = r * 0.90f, center = c)
+            drawRoundRect(
+                color = MoeNavy,
+                topLeft = Offset(c.x - r * 0.60f, c.y - r * 0.42f + bob * 0.35f),
+                size = Size(r * 1.20f, r * 0.84f),
+                cornerRadius = CornerRadius(r * 0.16f, r * 0.16f),
+            )
+            drawRoundRect(
+                color = Color(0xFF1B5E20),
+                topLeft = Offset(c.x - r * 0.48f, c.y - r * 0.30f + bob * 0.35f),
+                size = Size(r * 0.96f, r * 0.60f),
+                cornerRadius = CornerRadius(r * 0.10f, r * 0.10f),
+            )
+            drawLine(
+                color = Color.White,
+                start = Offset(c.x - r * 0.32f, c.y - r * 0.10f + bob * 0.35f),
+                end = Offset(c.x + r * 0.24f, c.y - r * 0.10f + bob * 0.35f),
+                strokeWidth = (r * 0.08f).coerceAtLeast(2f),
+                cap = StrokeCap.Round,
+            )
+            drawLine(
+                color = MoeAmberAccent,
+                start = Offset(c.x - r * 0.32f, c.y + r * 0.12f + bob * 0.35f),
+                end = Offset(c.x + r * 0.12f, c.y + r * 0.12f + bob * 0.35f),
+                strokeWidth = (r * 0.08f).coerceAtLeast(2f),
+                cap = StrokeCap.Round,
+            )
+        }
+
+        "star" -> {
+            // Twinkling golden reward star
+            drawCircle(color = Color(0xFFFFF8E1), radius = r * 0.90f, center = c)
+            drawFourPointSparkle(
+                center = Offset(c.x, c.y + bob * 0.35f),
+                radius = r * 0.72f,
+                color = MoeAmberAccent,
+            )
+            drawFourPointSparkle(
+                center = Offset(c.x, c.y + bob * 0.35f),
+                radius = r * 0.42f,
+                color = Color(0xFFFFE082),
+            )
+            drawFourPointSparkle(
+                center = Offset(c.x + r * 0.56f, c.y - r * 0.50f - bob * 0.3f),
+                radius = r * 0.18f,
+                color = MoeTeal,
+            )
+        }
+
+        "heart" -> {
+            // Warm kindness heart with gentle pulse
+            val heartScale = 0.88f + 0.12f * abs(sin(phase * 2f * PI.toFloat()))
+            val hr = r * 0.42f * heartScale
+            drawCircle(color = Color(0xFFFCE4EC), radius = r * 0.90f, center = c)
+            drawCircle(color = Color(0xFFE91E63), radius = hr, center = Offset(c.x - hr * 0.65f, c.y - hr * 0.22f))
+            drawCircle(color = Color(0xFFE91E63), radius = hr, center = Offset(c.x + hr * 0.65f, c.y - hr * 0.22f))
+            val tip = Path().apply {
+                moveTo(c.x - hr * 1.56f, c.y + hr * 0.02f)
+                lineTo(c.x + hr * 1.56f, c.y + hr * 0.02f)
+                lineTo(c.x, c.y + hr * 1.66f)
+                close()
+            }
+            drawPath(tip, color = Color(0xFFE91E63))
+        }
+
+        "family" -> {
+            // Warm smiling parent and child silhouettes
+            drawCircle(color = Color(0xFFF3E5F5), radius = r * 0.90f, center = c)
+            drawCircle(color = MoeNavy, radius = r * 0.24f, center = Offset(c.x - r * 0.26f, c.y - r * 0.26f + bob * 0.25f))
+            drawOval(
+                color = MoeNavy,
+                topLeft = Offset(c.x - r * 0.56f, c.y + r * 0.04f + bob * 0.25f),
+                size = Size(r * 0.60f, r * 0.58f),
+            )
+            drawCircle(color = MoeAmberAccent, radius = r * 0.19f, center = Offset(c.x + r * 0.30f, c.y - r * 0.08f - bob * 0.25f))
+            drawOval(
+                color = MoeAmberAccent,
+                topLeft = Offset(c.x + r * 0.06f, c.y + r * 0.14f - bob * 0.25f),
+                size = Size(r * 0.48f, r * 0.48f),
+            )
+        }
+
+        "bird" -> {
+            // Fluttering tropical songbird
+            val wingY = sin(phase * 4f * PI.toFloat()) * r * 0.14f
+            drawCircle(color = Color(0xFFE0F7FA), radius = r * 0.90f, center = c)
+            drawOval(
+                color = MoeTeal,
+                topLeft = Offset(c.x - r * 0.46f, c.y - r * 0.24f + bob * 0.45f),
+                size = Size(r * 0.90f, r * 0.56f),
+            )
+            drawOval(
+                color = MoeNavy,
+                topLeft = Offset(c.x - r * 0.26f, c.y - r * 0.34f + wingY),
+                size = Size(r * 0.46f, r * 0.34f),
+            )
+            val beak = Path().apply {
+                moveTo(c.x + r * 0.40f, c.y - r * 0.08f + bob * 0.45f)
+                lineTo(c.x + r * 0.68f, c.y + r * 0.02f + bob * 0.45f)
+                lineTo(c.x + r * 0.40f, c.y + r * 0.12f + bob * 0.45f)
+                close()
+            }
+            drawPath(beak, color = MoeAmberAccent)
+            drawCircle(color = Color.White, radius = r * 0.08f, center = Offset(c.x + r * 0.24f, c.y - r * 0.08f + bob * 0.45f))
+            drawCircle(color = MoeInkDark, radius = r * 0.04f, center = Offset(c.x + r * 0.26f, c.y - r * 0.08f + bob * 0.45f))
+        }
+
+        "music" -> {
+            // Bouncing colorful music note & drum sparkle
+            drawCircle(color = Color(0xFFFFF3E0), radius = r * 0.90f, center = c)
+            drawLine(
+                color = MoeNavy,
+                start = Offset(c.x - r * 0.18f, c.y + r * 0.34f + bob * 0.5f),
+                end = Offset(c.x - r * 0.18f, c.y - r * 0.44f + bob * 0.5f),
+                strokeWidth = (r * 0.11f).coerceAtLeast(2.5f),
+                cap = StrokeCap.Round,
+            )
+            drawLine(
+                color = MoeNavy,
+                start = Offset(c.x + r * 0.34f, c.y + r * 0.22f - bob * 0.4f),
+                end = Offset(c.x + r * 0.34f, c.y - r * 0.56f - bob * 0.4f),
+                strokeWidth = (r * 0.11f).coerceAtLeast(2.5f),
+                cap = StrokeCap.Round,
+            )
+            drawLine(
+                color = MoeAmberAccent,
+                start = Offset(c.x - r * 0.18f, c.y - r * 0.44f + bob * 0.5f),
+                end = Offset(c.x + r * 0.34f, c.y - r * 0.56f - bob * 0.4f),
+                strokeWidth = (r * 0.14f).coerceAtLeast(3f),
+                cap = StrokeCap.Round,
+            )
+            drawCircle(color = MoeNavy, radius = r * 0.20f, center = Offset(c.x - r * 0.30f, c.y + r * 0.34f + bob * 0.5f))
+            drawCircle(color = MoeAmberAccent, radius = r * 0.20f, center = Offset(c.x + r * 0.22f, c.y + r * 0.22f - bob * 0.4f))
+        }
+
+        "water" -> {
+            // Fresh raindrop over sparkling waves
+            drawCircle(color = Color(0xFFE1F5FE), radius = r * 0.90f, center = c)
+            val drop = Path().apply {
+                moveTo(c.x, c.y - r * 0.68f + bob * 0.6f)
+                lineTo(c.x + r * 0.44f, c.y + r * 0.08f + bob * 0.6f)
+                lineTo(c.x - r * 0.44f, c.y + r * 0.08f + bob * 0.6f)
+                close()
+            }
+            drawPath(drop, color = Color(0xFF0288D1))
+            drawCircle(color = Color(0xFF0288D1), radius = r * 0.44f, center = Offset(c.x, c.y + r * 0.12f + bob * 0.6f))
+            drawCircle(color = Color(0xFFB3E5FC), radius = r * 0.12f, center = Offset(c.x - r * 0.14f, c.y + r * 0.04f + bob * 0.6f))
+        }
+
+        "salone" -> {
+            // Sierra Leone green, white, and blue flag emblem badge
+            drawCircle(color = Color(0xFF1EB53A), radius = r * 0.88f, center = c)
+            drawRoundRect(
+                color = Color.White,
+                topLeft = Offset(c.x - r * 0.62f, c.y - r * 0.46f + bob * 0.3f),
+                size = Size(r * 1.24f, r * 0.92f),
+                cornerRadius = CornerRadius(r * 0.16f, r * 0.16f),
+            )
+            drawRoundRect(
+                color = Color(0xFF1EB53A),
+                topLeft = Offset(c.x - r * 0.56f, c.y - r * 0.40f + bob * 0.3f),
+                size = Size(r * 1.12f, r * 0.27f),
+                cornerRadius = CornerRadius(r * 0.08f, r * 0.08f),
+            )
+            drawRoundRect(
+                color = Color(0xFF0072C6),
+                topLeft = Offset(c.x - r * 0.56f, c.y + r * 0.13f + bob * 0.3f),
+                size = Size(r * 1.12f, r * 0.27f),
+                cornerRadius = CornerRadius(r * 0.08f, r * 0.08f),
+            )
+            drawFourPointSparkle(
+                center = Offset(c.x, c.y + bob * 0.3f),
+                radius = r * 0.14f,
+                color = MoeAmberAccent,
+            )
+        }
+
         else -> {
             // "nature" — swaying Sierra Leone palm forest + green leaves + flutter
             val sway = sin(phase * 2f * PI.toFloat()) * r * 0.10f

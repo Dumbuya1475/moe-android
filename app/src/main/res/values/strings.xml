@@ -301,4 +301,38 @@
     <string name="cd_open_bag">Open shopping bag</string>
     <string name="cd_star_rating">Rate %1$d out of 5 stars</string>
     <string name="cd_remove_item">Remove from bag</string>
+
+    <!-- Interactive Reading Modes & Saved Spelling Practice -->
+    <string name="reading_mode_tts">Read Aloud</string>
+    <string name="reading_mode_tap_help">Tap Help</string>
+    <string name="reading_mode_solo_check">Solo Check</string>
+    <string name="reading_mode_tts_hint">Tap Play below to hear each word highlighted live as the story reads aloud.</string>
+    <string name="reading_mode_tap_help_hint">Read silently! Stuck on a word? Tap any word to hear it &amp; save it for Spelling Practice.</string>
+    <string name="reading_mode_solo_hint">Read each highlighted word yourself! Don\u2019t tap unless stuck \u2014 tapped words aren\u2019t marked as Known.</string>
+    <string name="reading_word_helper_btn">Word Helper: %1$s</string>
+    <string name="reading_saved_spelling_title">Saved for Spelling (%1$d)</string>
+    <string name="reading_practice_spelling_cta">Practice Spelling</string>
+    <string name="reading_word_feedback_saved">Spoke \u201c%1$s\u201d \u00b7 Saved for Spelling Practice!</string>
+    <string name="reading_word_feedback_not_known">Tapped \u201c%1$s\u201d for help \u2014 NOT marked as Known (saved for practice).</string>
+    <string name="reading_solo_play">Start Guide</string>
+    <string name="reading_solo_pause">Pause Guide</string>
+    <string name="reading_solo_next_word">Next Word</string>
+    <string name="reading_solo_restart">Restart</string>
+    <string name="reading_solo_known_badge">Known: %1$d/%2$d</string>
+    <string name="reading_solo_help_badge">Needs Help: %1$d</string>
+    <string name="spelling_filter_all">All Words</string>
+    <string name="spelling_filter_story">Story Words (%1$d)</string>
+    <string name="spelling_from_story_badge">Saved from Story</string>
+    <string name="spelling_from_story_clue">You tapped this tricky word while reading! Pick the missing letter.</string>
+    <string name="spelling_mastered_btn">Mark Mastered</string>
+    <string name="spelling_empty_story_words">Tap tricky words while reading in Tap Help or Solo Check to save them here!</string>
+    <string name="games_tailored_for_child">Tailored for %1$s \u00b7 Age %2$d</string>
+    <string name="games_tailored_default">Age-Tailored Learning Mix</string>
+    <string name="games_random_mix_btn">New Random Mix</string>
+    <string name="games_word_match_pool_note">%1$d+ Salone &amp; Krio words in random rotation</string>
+    <string name="krio_quiz_prompt_en_to_krio">How do you say \u201c%1$s\u201d in Krio?</string>
+    <string name="krio_quiz_hear_krio">Hear Word</string>
+    <string name="spelling_story_featured_badge">From Story: %1$s</string>
+    <string name="spelling_phonics_badge">Phonics &amp; Salone Mix</string>
+    <string name="spelling_random_btn">Shuffle</string>
 </resources>
