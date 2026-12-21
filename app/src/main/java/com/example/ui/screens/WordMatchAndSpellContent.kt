@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.BookmarkAdded
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.TouchApp
@@ -79,6 +80,7 @@ import com.example.R
 import com.example.audio.LocalMoeAudio
 import com.example.audio.SoundEffectType
 import com.example.data.LearningAgeTier
+import com.example.data.MoeLearningExtrasEngine
 import com.example.data.MoeStory
 import com.example.data.MoeStoryCatalog
 import com.example.data.MoeWordLearningEngine
@@ -1117,6 +1119,23 @@ private fun SpellingSprintBoard(
 
                             OutlinedButton(
                                 onClick = {
+                                    val tip = MoeLearningExtrasEngine.buildPronunciationTip(current.fullWord)
+                                    audio.playEffect(SoundEffectType.TAP_POP)
+                                    audio.speakSlowPronunciation(tip.spokenPrompt, "spell_tip_${current.id}")
+                                },
+                                enabled = audio.ttsReady,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("spelling_voice_tip_button"),
+                            ) {
+                                Icon(Icons.Rounded.GraphicEq, contentDescription = null, tint = MoeNavy, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(stringResource(R.string.voice_tip_btn), color = MoeNavy)
+                            }
+
+                            OutlinedButton(
+                                onClick = {
                                     audio.playEffect(SoundEffectType.BOOK_OPEN)
                                     roundSeed++
                                     challengeIdx = 0
@@ -1322,6 +1341,17 @@ private fun KrioQuizBoard(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MoeInkMuted,
                                 )
+                                val voiceTip = remember(question.promptWord, question.correctAnswer) {
+                                    val en = if (question.askKrioToEnglish) question.correctAnswer else question.promptWord
+                                    val kr = if (question.askKrioToEnglish) question.promptWord else question.correctAnswer
+                                    MoeLearningExtrasEngine.buildPronunciationTip(en, kr)
+                                }
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = stringResource(R.string.voice_tip_syllables_label, voiceTip.syllables),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = MoeNavy,
+                                )
                             }
                         }
                     }
@@ -1403,6 +1433,25 @@ private fun KrioQuizBoard(
                         Icon(Icons.AutoMirrored.Rounded.VolumeUp, contentDescription = null, tint = MoeNavy, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(stringResource(R.string.krio_quiz_hear_krio), color = MoeNavy)
+                    }
+
+                    OutlinedButton(
+                        onClick = {
+                            val en = if (question.askKrioToEnglish) question.correctAnswer else question.promptWord
+                            val kr = if (question.askKrioToEnglish) question.promptWord else question.correctAnswer
+                            val tip = MoeLearningExtrasEngine.buildPronunciationTip(en, kr)
+                            audio.playEffect(SoundEffectType.TAP_POP)
+                            audio.speakSlowPronunciation(tip.spokenPrompt, "krio_tip_${question.id}")
+                        },
+                        enabled = audio.ttsReady,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("krio_quiz_pronunciation_tip_button"),
+                    ) {
+                        Icon(Icons.Rounded.GraphicEq, contentDescription = null, tint = MoeNavy, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(stringResource(R.string.voice_tip_btn), color = MoeNavy)
                     }
 
                     OutlinedButton(

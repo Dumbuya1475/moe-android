@@ -37,15 +37,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.TouchApp
-import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -76,6 +79,8 @@ import com.example.R
 import com.example.audio.LocalMoeAudio
 import com.example.audio.SoundEffectType
 import com.example.data.BuddyMessage
+import com.example.data.LearningAgeTier
+import com.example.data.MoeLearningExtrasEngine
 import com.example.ui.components.AnimatedStarCounterPill
 import com.example.ui.components.SparkleBurstOverlay
 import com.example.ui.theme.MoeAmberAccent
@@ -90,46 +95,14 @@ import com.example.ui.theme.MoeMilPeach
 import com.example.ui.theme.MoeNavy
 import com.example.ui.theme.MoeProgressGreen
 
-private data class MilClueCard(
-    val title: String,
-    val lesson: String,
-    val secretTip: String,
-    val quizQuestion: String,
-    val choices: List<String>,
-    val correctChoice: String,
-)
-
-private val milClues = listOf(
-    MilClueCard(
-        title = "Clue 1: Keep Private Info Safe",
-        lesson = "Never type your home address, school name, or phone number into unknown websites or pop-ups. Real learning games don't ask for secrets!",
-        secretTip = "Think of your home address like a treasure key—only share it with Mum, Dad, or your teacher!",
-        quizQuestion = "A bright pop-up says 'Enter your home address to win a toy!' What should you do?",
-        choices = listOf("Close it and tell a parent", "Type your address", "Share it in chat"),
-        correctChoice = "Close it and tell a parent",
-    ),
-    MilClueCard(
-        title = "Clue 2: Ask Before Downloading",
-        lesson = "Before installing a new app or tapping unfamiliar links, check with a parent or teacher first so your device stays safe.",
-        secretTip = "Unknown links can carry tricks! Pause like Detective Owl and ask a grown-up first.",
-        quizQuestion = "You see a new game link from someone you don't know. What is the safest move?",
-        choices = listOf("Ask a trusted adult first", "Tap it right away", "Send it to everyone"),
-        correctChoice = "Ask a trusted adult first",
-    ),
-    MilClueCard(
-        title = "Clue 3: Check If a Story Is True",
-        lesson = "Media Detectives check who wrote a message and ask: 'Is there proof, or is someone just trying to trick me into clicking?'",
-        secretTip = "If a headline sounds too wild to be real, double-check in a real storybook or ask MiTicha!",
-        quizQuestion = "A message claims elephants can fly to the moon tomorrow. How do you check?",
-        choices = listOf("Verify with trusted books or adults", "Believe every headline", "Guess and share"),
-        correctChoice = "Verify with trusted books or adults",
-    ),
-)
-
 @Composable
 fun MediaDetectiveScreen(
     totalStars: Int,
     onAwardStar: () -> Unit,
+    activeChildAge: Int? = null,
+    detectiveCorrectCount: Int = 0,
+    detectiveAttemptCount: Int = 0,
+    onRecordDetectiveAnswer: (Boolean) -> Unit = { if (it) onAwardStar() },
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -143,23 +116,35 @@ fun MediaDetectiveScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = stringResource(R.string.mil_title),
-                style = MaterialTheme.typography.headlineSmall.copy(
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold,
-                ),
-                color = MoeInkDark,
-            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.mil_title),
+                    style = MaterialTheme.typography.headlineSmall.copy(
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold,
+                    ),
+                    color = MoeInkDark,
+                )
+                if (detectiveAttemptCount > 0) {
+                    Text(
+                        text = stringResource(R.string.mil_accuracy_pill, detectiveCorrectCount, detectiveAttemptCount),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MoeInkMuted,
+                        modifier = Modifier.testTag("mil_accuracy_pill"),
+                    )
+                }
+            }
             AnimatedStarCounterPill(
                 stars = totalStars,
                 label = stringResource(R.string.games_score_label, totalStars),
             )
         }
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(10.dp))
         MediaDetectiveMilContent(
             totalStars = totalStars,
             onAwardStar = onAwardStar,
+            activeChildAge = activeChildAge,
+            onRecordDetectiveAnswer = onRecordDetectiveAnswer,
             modifier = Modifier.weight(1f),
         )
     }
@@ -169,17 +154,29 @@ fun MediaDetectiveScreen(
 fun MediaDetectiveMilContent(
     totalStars: Int,
     onAwardStar: () -> Unit,
+    activeChildAge: Int? = null,
+    onRecordDetectiveAnswer: (Boolean) -> Unit = { if (it) onAwardStar() },
     modifier: Modifier = Modifier,
 ) {
     val audio = LocalMoeAudio.current
+    var selectedTier by rememberSaveable(activeChildAge) {
+        mutableStateOf(LearningAgeTier.fromChildAge(activeChildAge))
+    }
+    var roundSeed by rememberSaveable { mutableIntStateOf(0) }
     var showQuiz by rememberSaveable { mutableStateOf(false) }
     var clueIndex by rememberSaveable { mutableIntStateOf(0) }
-    var selectedAnswer by remember(clueIndex, showQuiz) { mutableStateOf<String?>(null) }
-    var tipRevealed by remember(clueIndex) { mutableStateOf(false) }
-    var owlBurstKey by remember(clueIndex) { mutableIntStateOf(0) }
-    var quizBurstKey by remember(clueIndex, showQuiz) { mutableIntStateOf(0) }
 
-    val currentClue = milClues[clueIndex % milClues.size]
+    val tierClues = remember(selectedTier, roundSeed) {
+        MoeLearningExtrasEngine.cluesForTier(selectedTier, roundSeed)
+    }
+    val safeIndex = if (tierClues.isNotEmpty()) clueIndex % tierClues.size else 0
+    val currentClue = tierClues[safeIndex]
+
+    var selectedAnswer by remember(currentClue.id, showQuiz) { mutableStateOf<String?>(null) }
+    var recordedAttempt by remember(currentClue.id, showQuiz) { mutableStateOf(false) }
+    var tipRevealed by remember(currentClue.id) { mutableStateOf(false) }
+    var owlBurstKey by remember(currentClue.id) { mutableIntStateOf(0) }
+    var quizBurstKey by remember(currentClue.id, showQuiz) { mutableIntStateOf(0) }
 
     val owlTransition = rememberInfiniteTransition(label = "detective_owl_motion")
     val owlPulse by owlTransition.animateFloat(
@@ -207,15 +204,72 @@ fun MediaDetectiveMilContent(
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(bottom = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        // Age-tier selector + shuffle
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            LazyRow(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(LearningAgeTier.entries) { tier ->
+                    val isSelected = selectedTier == tier
+                    Surface(
+                        onClick = {
+                            audio.playEffect(SoundEffectType.TAP_POP)
+                            selectedTier = tier
+                            clueIndex = 0
+                        },
+                        color = if (isSelected) MoeNavy else MoeLavenderChip,
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("mil_tier_${tier.name.lowercase()}"),
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        ) {
+                            Text(
+                                text = tier.shortLabel,
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                ),
+                                color = if (isSelected) Color.White else MoeInkDark,
+                            )
+                        }
+                    }
+                }
+            }
+            OutlinedButton(
+                onClick = {
+                    audio.playEffect(SoundEffectType.BOOK_OPEN)
+                    roundSeed++
+                    clueIndex = 0
+                    audio.speakPrompt("Shuffled ${tierClues.size} safety clues!")
+                },
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("mil_shuffle_button"),
+            ) {
+                Icon(Icons.Rounded.Shuffle, contentDescription = stringResource(R.string.mil_shuffle_btn), tint = MoeNavy, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(stringResource(R.string.mil_shuffle_btn), color = MoeNavy, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold))
+            }
+        }
+
         // Illustrated Detective Owl Hero Card
         Surface(
             shape = RoundedCornerShape(18.dp),
             color = MoeNavy,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(148.dp)
+                .height(144.dp)
                 .clickable(role = Role.Button) {
                     owlBurstKey++
                     tipRevealed = true
@@ -272,7 +326,7 @@ fun MediaDetectiveMilContent(
                             Icon(Icons.Rounded.TouchApp, contentDescription = null, tint = Color.White, modifier = Modifier.size(13.dp))
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = "Clue ${clueIndex + 1}/${milClues.size}",
+                                text = "Clue ${safeIndex + 1}/${tierClues.size}",
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                                 color = Color.White,
                             )
@@ -341,7 +395,7 @@ fun MediaDetectiveMilContent(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "Clue ${clueIndex + 1} of ${milClues.size}",
+                                text = "Clue ${safeIndex + 1} of ${tierClues.size}",
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MoeNavy,
                             )
@@ -355,7 +409,7 @@ fun MediaDetectiveMilContent(
 
                     if (!showQuiz) {
                         Text(
-                            text = currentClue.title,
+                            text = "Clue ${safeIndex + 1}: ${currentClue.title}",
                             style = MaterialTheme.typography.titleLarge,
                             color = MoeInkDark,
                         )
@@ -403,19 +457,46 @@ fun MediaDetectiveMilContent(
                         }
 
                         AnimatedVisibility(visible = tipRevealed) {
-                            Surface(
-                                color = MoeGoldSoft,
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("mil_secret_tip_card"),
-                            ) {
-                                Text(
-                                    text = "${stringResource(R.string.mil_clue_revealed_prefix)} ${currentClue.secretTip}",
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = MoeInkDark,
-                                    modifier = Modifier.padding(12.dp),
-                                )
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Surface(
+                                    color = MoeGoldSoft,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("mil_secret_tip_card"),
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Text(
+                                            text = "${stringResource(R.string.mil_clue_revealed_prefix)} ${currentClue.secretTip}",
+                                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                            color = MoeInkDark,
+                                        )
+                                        Text(
+                                            text = "${stringResource(R.string.voice_tip_krio_prefix)} ${currentClue.krioTip}",
+                                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                                            color = MoeNavy,
+                                        )
+                                    }
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        audio.playEffect(SoundEffectType.TAP_POP)
+                                        audio.speakSlowPronunciation(currentClue.krioTip, "mil_krio_${currentClue.id}")
+                                    },
+                                    enabled = audio.ttsReady,
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .testTag("mil_krio_tip_button"),
+                                ) {
+                                    Icon(Icons.Rounded.GraphicEq, contentDescription = null, tint = MoeNavy, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(stringResource(R.string.mil_krio_tip_btn), color = MoeNavy, fontWeight = FontWeight.Bold)
+                                }
                             }
                         }
                     } else {
@@ -434,10 +515,14 @@ fun MediaDetectiveMilContent(
                             )
                             Surface(
                                 onClick = {
-                                    if (selectedAnswer != currentClue.correctChoice && isRight) {
-                                        onAwardStar()
-                                    }
+                                    val wasSolved = selectedAnswer == currentClue.correctChoice
                                     selectedAnswer = option
+                                    if (!recordedAttempt) {
+                                        recordedAttempt = true
+                                        onRecordDetectiveAnswer(isRight)
+                                    } else if (isRight && !wasSolved) {
+                                        onRecordDetectiveAnswer(true)
+                                    }
                                     if (isRight) {
                                         quizBurstKey++
                                         audio.playAnswerPraise("Smart detective! Safe choice!")
@@ -492,8 +577,8 @@ fun MediaDetectiveMilContent(
                     audio.playEffect(SoundEffectType.TAP_POP)
                     if (audio.ttsReady) {
                         val spoken = if (showQuiz) currentClue.quizQuestion else "${currentClue.title}. ${currentClue.lesson}"
-                        audio.speakExplicitWord(spoken, "mil_$clueIndex")
-                    } else if (clueIndex > 0) {
+                        audio.speakExplicitWord(spoken, "mil_${currentClue.id}")
+                    } else if (safeIndex > 0) {
                         clueIndex--
                     }
                 },
@@ -507,7 +592,7 @@ fun MediaDetectiveMilContent(
                     modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(Icons.Rounded.VolumeUp, contentDescription = null, tint = MoeInkDark, modifier = Modifier.size(18.dp))
+                    Icon(Icons.AutoMirrored.Rounded.VolumeUp, contentDescription = null, tint = MoeInkDark, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = stringResource(R.string.btn_preview),
@@ -520,7 +605,7 @@ fun MediaDetectiveMilContent(
             Button(
                 onClick = {
                     audio.playEffect(SoundEffectType.PAGE_SWISH)
-                    clueIndex = (clueIndex + 1) % milClues.size
+                    clueIndex = (safeIndex + 1) % tierClues.size
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = MoeAmberAccent),
                 shape = RoundedCornerShape(12.dp),

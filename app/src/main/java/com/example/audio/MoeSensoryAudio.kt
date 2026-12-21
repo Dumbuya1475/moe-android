@@ -181,6 +181,18 @@ class MoeSensoryAudioController(context: Context?) {
         }
     }
 
+    fun speakSlowPronunciation(
+        text: String,
+        utteranceId: String = "tip_${System.currentTimeMillis()}",
+    ) {
+        if (!ttsReady || released) return
+        runCatching {
+            tts?.setPitch(1.02f)
+            tts?.setSpeechRate(0.68f)
+            tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+        }
+    }
+
     fun playPageTurn(
         storyTitle: String,
         pageOneBased: Int,

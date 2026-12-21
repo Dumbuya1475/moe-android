@@ -136,7 +136,7 @@ class MoeOnboardingFlowTest {
         composeTestRule.onNodeWithTag("tile_media_detective").performClick()
         waitForTag("mil_detective_owl_hero")
         composeTestRule.onNodeWithTag("mil_detective_owl_hero").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("mil_peach_card").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("mil_peach_card").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithTag("mil_flip_clue_button").performScrollTo().performClick()
         waitForTag("mil_secret_tip_card")
         composeTestRule.onNodeWithTag("mil_secret_tip_card").performScrollTo().assertIsDisplayed()

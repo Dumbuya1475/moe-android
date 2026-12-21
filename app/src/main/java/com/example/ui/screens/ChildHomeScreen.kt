@@ -45,6 +45,7 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Menu
@@ -52,6 +53,7 @@ import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.PlayCircleOutline
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.SmartToy
+import androidx.compose.material.icons.rounded.Style
 import androidx.compose.material.icons.rounded.SupervisorAccount
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -96,12 +98,15 @@ import com.example.R
 import com.example.audio.LocalMoeAudio
 import com.example.audio.SoundEffectType
 import com.example.data.BuddyMessage
+import com.example.data.MoeLearningExtrasEngine
 import com.example.data.MoeStory
 import com.example.data.MoeUserSession
 import com.example.ui.ChildTab
 import com.example.ui.components.AnimatedStarCounterPill
+import com.example.ui.components.BedtimeLockScreen
 import com.example.ui.components.InteractiveWordPicture
 import com.example.ui.components.SparkleBurstOverlay
+import kotlinx.coroutines.delay
 import com.example.ui.theme.MoeAmberAccent
 import com.example.ui.theme.MoeBorderSubtle
 import com.example.ui.theme.MoeBottomBarBg
@@ -120,22 +125,40 @@ import com.example.ui.theme.MoeTileSky
 import com.example.ui.theme.MoeTileSurface
 import com.example.ui.theme.PlusJakartaDisplay
 
+enum class ChildGamesDestination {
+    WORD_GAMES,
+    MEDIA_DETECTIVE,
+    MATH_SPRINT,
+    WORD_PACKS,
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChildShellScreen(
     childTab: ChildTab,
     session: MoeUserSession,
     allStories: List<MoeStory>,
-    gamesModeIsMediaDetective: Boolean,
+    gamesDestination: ChildGamesDestination = ChildGamesDestination.WORD_GAMES,
     gamesInitialWordMode: WordGameMode = WordGameMode.WORD_MATCH,
     preferStorySpelling: Boolean = false,
     buddyMessages: List<BuddyMessage>,
     isMenuOpen: Boolean,
+    isBedtimePreviewForced: Boolean = false,
+    bedtimeParentUnlocked: Boolean = false,
     onSelectChildTab: (ChildTab, Boolean) -> Unit,
+    onOpenGamesDestination: (ChildGamesDestination) -> Unit = { dest ->
+        onSelectChildTab(ChildTab.GAMES, dest == ChildGamesDestination.MEDIA_DETECTIVE)
+    },
     onOpenReading: (MoeStory, Boolean) -> Unit,
     onToggleBookmark: (String) -> Unit,
     onToggleSensoryAudio: () -> Unit = {},
     onAwardGameStar: () -> Unit,
+    onRecordMathAnswer: (Boolean) -> Unit = {},
+    onRecordDetectiveAnswer: (Boolean) -> Unit = {},
+    onToggleInstallWordPack: (String) -> Unit = {},
+    onAddLearningMinute: () -> Unit = {},
+    onRequestBedtimeUnlock: () -> Unit = {},
+    onGrantExtraMinutes: () -> Unit = {},
     onRemovePracticeWord: (String) -> Unit = {},
     onAskMiTicha: (String) -> Unit,
     onOpenMenu: () -> Unit,
@@ -146,6 +169,40 @@ fun ChildShellScreen(
 ) {
     val audio = LocalMoeAudio.current
     val soundEnabled = session.soundEffectsEnabled || session.voicePromptsEnabled
+    val activeChild = session.activeChild
+    val activeProgress = session.activeProgress
+    val goalTotal = (activeChild?.dailyMinutesGoal ?: 25) + activeProgress.dailyBonusMinutes
+    val isGoalReached = activeChild != null &&
+        activeChild.bedtimeLockEnabled &&
+        activeProgress.dailyMinutesUsed >= goalTotal
+    val showBedtimeLock = isBedtimePreviewForced || isGoalReached
+
+    LaunchedEffect(activeChild?.id, showBedtimeLock) {
+        if (!showBedtimeLock && activeChild != null) {
+            while (true) {
+                delay(60_000L)
+                onAddLearningMinute()
+            }
+        }
+    }
+
+    if (showBedtimeLock) {
+        BackHandler(onBack = onSwitchToParent)
+        BedtimeLockScreen(
+            childName = activeChild?.firstName ?: "Explorer",
+            isGoalReached = isGoalReached,
+            minutesReadToday = activeProgress.dailyMinutesUsed,
+            starsEarned = activeProgress.gameStars,
+            streakDays = activeProgress.streakDays,
+            parentUnlocked = bedtimeParentUnlocked,
+            onRequestParentUnlock = onRequestBedtimeUnlock,
+            onGrantExtraMinutes = onGrantExtraMinutes,
+            onExitToParent = onSwitchToParent,
+            modifier = modifier,
+        )
+        return
+    }
+
     when {
         isMenuOpen -> BackHandler(onBack = onCloseMenu)
         childTab != ChildTab.HOME -> BackHandler { onSelectChildTab(ChildTab.HOME, false) }
@@ -320,12 +377,22 @@ fun ChildShellScreen(
                     onOpenWordGames = {
                         audio.playEffect(SoundEffectType.TAP_POP)
                         audio.speakPrompt("Let's play Word Match and Spell!")
-                        onSelectChildTab(ChildTab.GAMES, false)
+                        onOpenGamesDestination(ChildGamesDestination.WORD_GAMES)
                     },
                     onOpenMediaDetective = {
                         audio.playEffect(SoundEffectType.TAP_POP)
                         audio.speakPrompt("Media Detective ready for safety clues!")
-                        onSelectChildTab(ChildTab.GAMES, true)
+                        onOpenGamesDestination(ChildGamesDestination.MEDIA_DETECTIVE)
+                    },
+                    onOpenMathSprint = {
+                        audio.playEffect(SoundEffectType.TAP_POP)
+                        audio.speakPrompt("Let's solve Salone story math puzzles!")
+                        onOpenGamesDestination(ChildGamesDestination.MATH_SPRINT)
+                    },
+                    onOpenWordPacks = {
+                        audio.playEffect(SoundEffectType.TAP_POP)
+                        audio.speakPrompt("Open offline phonics and Krio word packs!")
+                        onOpenGamesDestination(ChildGamesDestination.WORD_PACKS)
                     },
                     onOpenMiTicha = {
                         audio.playEffect(SoundEffectType.TAP_POP)
@@ -346,29 +413,47 @@ fun ChildShellScreen(
                     onToggleBookmark = onToggleBookmark,
                     modifier = contentModifier,
                 )
-                ChildTab.GAMES -> if (gamesModeIsMediaDetective) {
-                    MediaDetectiveScreen(
-                        totalStars = session.gameStars,
+                ChildTab.GAMES -> when (gamesDestination) {
+                    ChildGamesDestination.MEDIA_DETECTIVE -> MediaDetectiveScreen(
+                        totalStars = activeProgress.gameStars,
                         onAwardStar = onAwardGameStar,
+                        activeChildAge = activeChild?.age,
+                        detectiveCorrectCount = activeProgress.detectiveCorrectCount,
+                        detectiveAttemptCount = activeProgress.detectiveAttemptCount,
+                        onRecordDetectiveAnswer = onRecordDetectiveAnswer,
                         modifier = contentModifier,
                     )
-                } else {
-                    val activeChild = session.children.firstOrNull { it.id == session.activeChildId }
-                        ?: session.children.firstOrNull()
-                    val touchedIds = (listOfNotNull(session.currentReadingStoryId) + session.recentlyViewedStoryIds).distinct()
-                    WordMatchAndSpellScreen(
-                        initialMode = gamesInitialWordMode,
-                        preferStoryWords = preferStorySpelling,
-                        totalStars = session.gameStars,
+                    ChildGamesDestination.MATH_SPRINT -> MathSprintScreen(
+                        totalStars = activeProgress.gameStars,
                         activeChildName = activeChild?.firstName,
                         activeChildAge = activeChild?.age,
-                        allStories = allStories,
-                        touchedStoryIds = touchedIds,
-                        practiceSpellingWords = session.practiceSpellingWords,
-                        onRemovePracticeWord = onRemovePracticeWord,
+                        mathCorrectCount = activeProgress.mathCorrectCount,
+                        mathAttemptCount = activeProgress.mathAttemptCount,
+                        onRecordMathAnswer = onRecordMathAnswer,
+                        modifier = contentModifier,
+                    )
+                    ChildGamesDestination.WORD_PACKS -> WordPacksScreen(
+                        installedPackIds = session.installedWordPackIds,
+                        onToggleInstallPack = onToggleInstallWordPack,
                         onAwardStar = onAwardGameStar,
                         modifier = contentModifier,
                     )
+                    ChildGamesDestination.WORD_GAMES -> {
+                        val touchedIds = (listOfNotNull(activeProgress.currentReadingStoryId) + activeProgress.recentlyViewedStoryIds).distinct()
+                        WordMatchAndSpellScreen(
+                            initialMode = gamesInitialWordMode,
+                            preferStoryWords = preferStorySpelling,
+                            totalStars = activeProgress.gameStars,
+                            activeChildName = activeChild?.firstName,
+                            activeChildAge = activeChild?.age,
+                            allStories = allStories,
+                            touchedStoryIds = touchedIds,
+                            practiceSpellingWords = activeProgress.practiceSpellingWords,
+                            onRemovePracticeWord = onRemovePracticeWord,
+                            onAwardStar = onAwardGameStar,
+                            modifier = contentModifier,
+                        )
+                    }
                 }
                 ChildTab.MITICHA -> AskMiTichaContent(
                     messages = buddyMessages,
@@ -411,8 +496,24 @@ fun ChildShellScreen(
                     leadingContent = { Icon(Icons.Rounded.Security, contentDescription = null) },
                     modifier = Modifier
                         .clip(RoundedCornerShape(12.dp))
-                        .clickable { onSelectChildTab(ChildTab.GAMES, true) }
+                        .clickable { onOpenGamesDestination(ChildGamesDestination.MEDIA_DETECTIVE) }
                         .testTag("menu_media_detective"),
+                )
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.tile_math_sprint)) },
+                    leadingContent = { Icon(Icons.Rounded.Calculate, contentDescription = null) },
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { onOpenGamesDestination(ChildGamesDestination.MATH_SPRINT) }
+                        .testTag("menu_math_sprint"),
+                )
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.tile_word_packs)) },
+                    leadingContent = { Icon(Icons.Rounded.Style, contentDescription = null) },
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { onOpenGamesDestination(ChildGamesDestination.WORD_PACKS) }
+                        .testTag("menu_word_packs"),
                 )
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.action_switch_to_parent)) },
@@ -442,16 +543,20 @@ private fun ChildHomeContent(
     onOpenLibrary: () -> Unit,
     onOpenWordGames: () -> Unit,
     onOpenMediaDetective: () -> Unit,
+    onOpenMathSprint: () -> Unit,
+    onOpenWordPacks: () -> Unit,
     onOpenMiTicha: () -> Unit,
     onOpenReading: (MoeStory) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val audio = LocalMoeAudio.current
-    val activeBook = allStories.firstOrNull { it.id == session.currentReadingStoryId }
+    val activeChild = session.activeChild
+    val activeProgress = session.activeProgress
+    val activeBook = allStories.firstOrNull { it.id == activeProgress.currentReadingStoryId }
     val totalPages = allStories.sumOf { it.pages.size }.coerceAtLeast(1)
-    val pagesRead = session.storyPageProgress.values.sum()
+    val pagesRead = activeProgress.storyPageProgress.values.sum()
     val targetFraction = if (activeBook == null) {
-        0.58f
+        0.25f
     } else {
         (0.25f + (pagesRead.toFloat() / totalPages.toFloat()) * 0.75f).coerceIn(0.25f, 1f)
     }
@@ -498,7 +603,8 @@ private fun ChildHomeContent(
                     .clickable(role = Role.Button) {
                         heroBurstKey++
                         audio.playEffect(SoundEffectType.SPARKLE_SUCCESS)
-                        audio.speakPrompt("Welcome back explorer! You have ${session.gameStars} stars!")
+                        val name = activeChild?.firstName ?: "explorer"
+                        audio.speakPrompt("Welcome back $name! You have ${activeProgress.gameStars} stars!")
                     }
                     .testTag("child_welcome_hero_card"),
             ) {
@@ -548,15 +654,20 @@ private fun ChildHomeContent(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             AnimatedStarCounterPill(
-                                stars = session.gameStars,
-                                label = stringResource(R.string.games_score_label, session.gameStars),
+                                stars = activeProgress.gameStars,
+                                label = stringResource(R.string.games_score_label, activeProgress.gameStars),
                                 containerColor = Color.White.copy(alpha = 0.18f),
                                 contentColor = Color.White,
                             )
                         }
                         Spacer(modifier = Modifier.height(6.dp))
+                        val dailyGoal = (activeChild?.dailyMinutesGoal ?: 25) + activeProgress.dailyBonusMinutes
                         Text(
-                            text = stringResource(R.string.child_welcome_subtitle),
+                            text = if (activeChild != null) {
+                                "${activeChild.firstName} · Today: ${activeProgress.dailyMinutesUsed}/$dailyGoal min · ${activeProgress.streakDays.coerceAtLeast(1)}-day streak"
+                            } else {
+                                stringResource(R.string.child_welcome_subtitle)
+                            },
                             style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                             color = MoeTextMutedOnNavy,
                         )
@@ -716,7 +827,7 @@ private fun ChildHomeContent(
                 ) {
                     ChildLearningTile(
                         title = stringResource(R.string.tile_media_detective),
-                        subtitle = stringResource(R.string.tile_media_detective_sub, session.mediaLevel),
+                        subtitle = stringResource(R.string.tile_media_detective_sub, activeProgress.mediaLevel),
                         badgeColor = MoeTileSky,
                         pictureId = "bag",
                         icon = Icons.Rounded.Security,
@@ -732,6 +843,35 @@ private fun ChildHomeContent(
                         icon = Icons.Rounded.AutoAwesome,
                         onClick = onOpenMiTicha,
                         testTag = "tile_ask_miticha",
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    ChildLearningTile(
+                        title = stringResource(R.string.tile_math_sprint),
+                        subtitle = stringResource(R.string.tile_math_sprint_sub),
+                        badgeColor = MoeTilePeach,
+                        pictureId = "star",
+                        icon = Icons.Rounded.Calculate,
+                        onClick = onOpenMathSprint,
+                        testTag = "tile_math_sprint",
+                        modifier = Modifier.weight(1f),
+                    )
+                    ChildLearningTile(
+                        title = stringResource(R.string.tile_word_packs),
+                        subtitle = stringResource(
+                            R.string.tile_word_packs_sub,
+                            MoeLearningExtrasEngine.wordPacks.size,
+                        ),
+                        badgeColor = MoeTileMint,
+                        pictureId = "book",
+                        icon = Icons.Rounded.Style,
+                        onClick = onOpenWordPacks,
+                        testTag = "tile_word_packs",
                         modifier = Modifier.weight(1f),
                     )
                 }

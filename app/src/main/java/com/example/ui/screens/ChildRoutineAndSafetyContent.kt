@@ -9,6 +9,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -36,6 +38,9 @@ import androidx.compose.material.icons.rounded.ChildCare
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MoreTime
 import androidx.compose.material.icons.rounded.People
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Schedule
@@ -43,6 +48,9 @@ import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Spellcheck
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Visibility
+import java.util.Calendar
+import java.util.Locale
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -101,6 +109,7 @@ enum class RoutineTab {
     SETTING,
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ChildRoutineAndSafetyContent(
     children: List<ChildProfile>,
@@ -120,6 +129,9 @@ fun ChildRoutineAndSafetyContent(
         safeAiFilterEnabled: Boolean,
     ) -> Unit,
     onUpdateSensoryAudio: (soundEffects: Boolean, voicePrompts: Boolean) -> Unit = { _, _ -> },
+    onOpenPinSettings: () -> Unit = {},
+    onGrantExtraMinutes: (String) -> Unit = {},
+    onPreviewBedtime: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val audio = LocalMoeAudio.current
@@ -205,6 +217,7 @@ fun ChildRoutineAndSafetyContent(
     }
 
     val currentChild = children[pagerState.currentPage.coerceIn(0, children.lastIndex)]
+    val childProgress = session.progressForChild(currentChild.id)
 
     var draftDailyMinutes by remember(currentChild.id, currentChild.dailyMinutesGoal) {
         mutableIntStateOf(currentChild.dailyMinutesGoal)
@@ -361,22 +374,15 @@ fun ChildRoutineAndSafetyContent(
         when (activeTab) {
             RoutineTab.OVERVIEW -> {
                 item {
-                    val storiesStarted = session.storyPageProgress.size
-                    val avgTimeText = if (storiesStarted == 0) {
-                        "${currentChild.dailyMinutesGoal}m"
-                    } else {
-                        val totalMins = currentChild.dailyMinutesGoal + storiesStarted * 18
-                        val h = totalMins / 60
-                        val m = totalMins % 60
-                        if (h > 0) "${h}h ${m}m" else "${m}m"
-                    }
-                    val booksValue = (storiesStarted + if (session.bookmarkedStoryIds.isNotEmpty()) 1 else 0).coerceAtLeast(1)
-                    val spellingsValue = session.gameStars * 5 + 25
-                    val pointsValue = session.gameStars * 20 + storiesStarted * 40 + 120
+                    val storiesStarted = childProgress.storyPageProgress.size
+                    val goalTotal = currentChild.dailyMinutesGoal + childProgress.dailyBonusMinutes
+                    val todayText = "${childProgress.dailyMinutesUsed}/${goalTotal}m"
+                    val knownCount = childProgress.knownReadingWords.size
+                    val trickyCount = childProgress.practiceSpellingWords.size
 
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(
-                            text = stringResource(R.string.overview_section_title),
+                            text = stringResource(R.string.analytics_child_badge, currentChild.firstName),
                             style = MaterialTheme.typography.titleMedium.copy(
                                 fontSize = 17.sp,
                                 fontWeight = FontWeight.Bold,
@@ -389,13 +395,13 @@ fun ChildRoutineAndSafetyContent(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             OverviewMetricCard(
-                                metric = avgTimeText,
+                                metric = todayText,
                                 label = stringResource(R.string.stat_avg_time_label),
                                 icon = Icons.Rounded.Schedule,
                                 modifier = Modifier.weight(1f),
                             )
                             OverviewMetricCard(
-                                metric = booksValue.toString(),
+                                metric = storiesStarted.toString(),
                                 label = stringResource(R.string.stat_books_completed_label),
                                 icon = Icons.Rounded.AutoStories,
                                 modifier = Modifier.weight(1f),
@@ -407,15 +413,33 @@ fun ChildRoutineAndSafetyContent(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             OverviewMetricCard(
-                                metric = spellingsValue.toString(),
-                                label = stringResource(R.string.stat_spellings_label),
-                                icon = Icons.Rounded.Spellcheck,
+                                metric = knownCount.toString(),
+                                label = stringResource(R.string.stat_known_words_label),
+                                icon = Icons.Rounded.CheckCircle,
                                 modifier = Modifier.weight(1f),
                             )
                             OverviewMetricCard(
-                                metric = if (pointsValue >= 1000) "1k+" else pointsValue.toString(),
+                                metric = trickyCount.toString(),
+                                label = stringResource(R.string.stat_tricky_words_label),
+                                icon = Icons.Rounded.Spellcheck,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            OverviewMetricCard(
+                                metric = childProgress.gameStars.toString(),
                                 label = stringResource(R.string.stat_points_label),
                                 icon = Icons.Rounded.Star,
+                                modifier = Modifier.weight(1f),
+                            )
+                            OverviewMetricCard(
+                                metric = "${childProgress.streakDays.coerceAtLeast(0)}d",
+                                label = stringResource(R.string.stat_streak_label),
+                                icon = Icons.Rounded.LocalFireDepartment,
                                 modifier = Modifier.weight(1f),
                             )
                         }
@@ -463,7 +487,7 @@ fun ChildRoutineAndSafetyContent(
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(
-                            text = stringResource(R.string.analytics_weekly_title),
+                            text = stringResource(R.string.analytics_child_badge, currentChild.name),
                             style = MaterialTheme.typography.titleMedium.copy(
                                 fontSize = 17.sp,
                                 fontWeight = FontWeight.Bold,
@@ -471,16 +495,31 @@ fun ChildRoutineAndSafetyContent(
                             color = MoeInkDark,
                         )
 
-                        val days = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+                        val last7Days = remember {
+                            val cal = Calendar.getInstance()
+                            cal.add(Calendar.DAY_OF_YEAR, -6)
+                            List(7) {
+                                val key = String.format(
+                                    Locale.US,
+                                    "%04d-%02d-%02d",
+                                    cal.get(Calendar.YEAR),
+                                    cal.get(Calendar.MONTH) + 1,
+                                    cal.get(Calendar.DAY_OF_MONTH),
+                                )
+                                val label = cal.getDisplayName(Calendar.DAY_OF_WEEK, Calendar.SHORT, Locale.getDefault()) ?: "Day"
+                                cal.add(Calendar.DAY_OF_YEAR, 1)
+                                key to label
+                            }
+                        }
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(days) { day ->
-                                val active = day in setOf("Mon", "Wed", "Fri", "Sat")
+                            items(last7Days) { (dayKey, dayLabel) ->
+                                val active = dayKey in childProgress.activeDaysHistory
                                 Surface(
                                     color = if (active) MoeNavy else MoeLavenderChip,
                                     shape = RoundedCornerShape(12.dp),
                                 ) {
                                     Text(
-                                        text = "$day · ${if (active) "${currentChild.dailyMinutesGoal}m" else "0m"}",
+                                        text = if (active) "$dayLabel · Active" else "$dayLabel · 0m",
                                         style = MaterialTheme.typography.labelLarge,
                                         color = if (active) Color.White else MoeInkMuted,
                                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -489,21 +528,131 @@ fun ChildRoutineAndSafetyContent(
                             }
                         }
 
+                        val mathPct = if (childProgress.mathAttemptCount > 0) {
+                            childProgress.mathCorrectCount.toFloat() / childProgress.mathAttemptCount.toFloat()
+                        } else {
+                            0f
+                        }
+                        val detectivePct = if (childProgress.detectiveAttemptCount > 0) {
+                            childProgress.detectiveCorrectCount.toFloat() / childProgress.detectiveAttemptCount.toFloat()
+                        } else {
+                            0f
+                        }
+
                         AnalyticsSkillBarCard(
                             title = stringResource(R.string.analytics_reading_fluency),
-                            progress = (0.45f + session.storyPageProgress.size * 0.15f).coerceIn(0.2f, 0.98f),
+                            progress = (childProgress.storyPageProgress.size * 0.2f + childProgress.knownReadingWords.size * 0.03f).coerceIn(0.05f, 1f),
                             accentColor = MoeAmberAccent,
                         )
                         AnalyticsSkillBarCard(
                             title = stringResource(R.string.analytics_krio_vocab),
-                            progress = (0.40f + session.gameStars * 0.08f).coerceIn(0.2f, 0.98f),
+                            progress = (childProgress.gameStars * 0.08f).coerceIn(0.05f, 1f),
                             accentColor = MoeProgressGreen,
                         )
                         AnalyticsSkillBarCard(
-                            title = stringResource(R.string.analytics_media_safety),
-                            progress = (session.mediaLevel / 5f).coerceIn(0.3f, 1f),
+                            title = stringResource(R.string.analytics_math_accuracy),
+                            progress = mathPct.coerceIn(0f, 1f),
+                            accentColor = MoeAmberAccent,
+                        )
+                        AnalyticsSkillBarCard(
+                            title = stringResource(R.string.analytics_detective_accuracy),
+                            progress = detectivePct.coerceIn(0f, 1f),
                             accentColor = MoeNavy,
                         )
+
+                        // Known reading words chip shelf
+                        Surface(
+                            color = MoeMatchMint.copy(alpha = 0.22f),
+                            shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(1.dp, MoeProgressGreen.copy(alpha = 0.45f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("analytics_known_words_card"),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.analytics_known_words_title, childProgress.knownReadingWords.size),
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = MoeInkDark,
+                                )
+                                if (childProgress.knownReadingWords.isEmpty()) {
+                                    Text(
+                                        text = stringResource(R.string.analytics_known_words_empty),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MoeInkMuted,
+                                    )
+                                } else {
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        childProgress.knownReadingWords.sorted().take(24).forEach { word ->
+                                            Surface(
+                                                color = Color.White,
+                                                shape = RoundedCornerShape(50),
+                                            ) {
+                                                Text(
+                                                    text = word,
+                                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                                    color = MoeInkDark,
+                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Tricky spelling words chip shelf
+                        Surface(
+                            color = MoeMilPeach.copy(alpha = 0.55f),
+                            shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(1.dp, MoeAmberAccent.copy(alpha = 0.35f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("analytics_tricky_words_card"),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.analytics_tricky_words_title, childProgress.practiceSpellingWords.size),
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = MoeInkDark,
+                                )
+                                if (childProgress.practiceSpellingWords.isEmpty()) {
+                                    Text(
+                                        text = stringResource(R.string.analytics_tricky_words_empty),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MoeInkMuted,
+                                    )
+                                } else {
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        childProgress.practiceSpellingWords.sorted().take(24).forEach { word ->
+                                            Surface(
+                                                color = Color.White,
+                                                shape = RoundedCornerShape(50),
+                                            ) {
+                                                Text(
+                                                    text = word,
+                                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                                    color = MoeNavy,
+                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
 
                         val context = LocalContext.current
                         Surface(
@@ -531,11 +680,14 @@ fun ChildRoutineAndSafetyContent(
                                         audio.playEffect(SoundEffectType.TAP_POP)
                                         val report = buildString {
                                             appendLine("MOE Learning Progress Report")
-                                            appendLine("Student: ${currentChild.name} (Class ${currentChild.classLevel})")
-                                            appendLine("Daily Goal: ${currentChild.dailyMinutesGoal} min/day")
-                                            appendLine("Stories Started: ${session.storyPageProgress.size}")
-                                            appendLine("Books Owned Offline: ${session.purchasedStoryIds.size}")
-                                            append("Stars Earned: ${session.gameStars}")
+                                            appendLine("Student: ${currentChild.name} (Age ${currentChild.age}, Class ${currentChild.classLevel})")
+                                            appendLine("Today: ${childProgress.dailyMinutesUsed}/${currentChild.dailyMinutesGoal + childProgress.dailyBonusMinutes} min · Streak: ${childProgress.streakDays} days")
+                                            appendLine("Stars Earned: ${childProgress.gameStars}")
+                                            appendLine("Stories Started: ${childProgress.storyPageProgress.size}")
+                                            appendLine("Known Reading Words: ${childProgress.knownReadingWords.size}")
+                                            appendLine("Tricky Spelling Words: ${childProgress.practiceSpellingWords.joinToString(", ").ifEmpty { "None" }}")
+                                            appendLine("Math Sprint: ${childProgress.mathCorrectCount}/${childProgress.mathAttemptCount}")
+                                            append("Media Detective: ${childProgress.detectiveCorrectCount}/${childProgress.detectiveAttemptCount}")
                                         }
                                         val sendIntent = Intent(Intent.ACTION_SEND).apply {
                                             type = "text/plain"
@@ -722,6 +874,115 @@ fun ChildRoutineAndSafetyContent(
                             },
                             testTag = "safety_switch_voice_prompts",
                         )
+
+                        // Parent 4-digit PIN lock card
+                        Surface(
+                            color = MoeLavenderChip,
+                            shape = RoundedCornerShape(16.dp),
+                            border = if (session.parentPin != null) BorderStroke(1.5.dp, MoeProgressGreen) else null,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("setting_parent_pin_card"),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Surface(
+                                    color = Color(0xFFD9D9D9),
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.size(42.dp),
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(Icons.Rounded.Lock, contentDescription = null, tint = MoeNavy, modifier = Modifier.size(20.dp))
+                                    }
+                                }
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = stringResource(R.string.setting_pin_title),
+                                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold),
+                                        color = MoeInkDark,
+                                    )
+                                    Text(
+                                        text = stringResource(
+                                            if (session.parentPin != null) R.string.setting_pin_enabled_sub else R.string.setting_pin_disabled_sub,
+                                        ),
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+                                        color = MoeInkMuted,
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Button(
+                                    onClick = {
+                                        audio.playEffect(SoundEffectType.TAP_POP)
+                                        onOpenPinSettings()
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = MoeNavy),
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("setting_pin_action_button"),
+                                ) {
+                                    Text(
+                                        text = stringResource(
+                                            if (session.parentPin != null) R.string.setting_pin_btn_change else R.string.setting_pin_btn_set,
+                                        ),
+                                        color = Color.White,
+                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                    )
+                                }
+                            }
+                        }
+
+                        // Bedtime timer quick controls
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    audio.playEffect(SoundEffectType.SPARKLE_SUCCESS)
+                                    onGrantExtraMinutes(currentChild.id)
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("setting_add_bonus_time_button"),
+                            ) {
+                                Icon(Icons.Rounded.MoreTime, contentDescription = null, tint = MoeNavy, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = stringResource(R.string.setting_add_bonus_time_btn),
+                                    color = MoeNavy,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    audio.playEffect(SoundEffectType.BOOK_OPEN)
+                                    onPreviewBedtime(currentChild.id)
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("setting_preview_bedtime_button"),
+                            ) {
+                                Icon(Icons.Rounded.Visibility, contentDescription = null, tint = MoeNavy, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = stringResource(R.string.setting_bedtime_preview_btn),
+                                    color = MoeNavy,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
 
                         AnimatedVisibility(visible = showSavedBanner) {
                             Surface(

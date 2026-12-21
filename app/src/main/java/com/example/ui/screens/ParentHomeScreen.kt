@@ -120,6 +120,9 @@ fun ParentHomeScreen(
     onCloseChildDetail: () -> Unit,
     onUpdateChildRoutine: (String, Int, Boolean, Boolean, Boolean, Boolean) -> Unit,
     onUpdateSensoryAudio: (Boolean, Boolean) -> Unit = { _, _ -> },
+    onOpenPinSettings: () -> Unit = {},
+    onGrantExtraMinutes: (String) -> Unit = {},
+    onPreviewBedtime: (String) -> Unit = {},
     onRemoveChild: (String) -> Unit,
     onToggleBookmark: (String) -> Unit,
     onOpenStory: (MoeStory) -> Unit,
@@ -342,6 +345,9 @@ fun ParentHomeScreen(
                     },
                     onUpdateRoutine = onUpdateChildRoutine,
                     onUpdateSensoryAudio = onUpdateSensoryAudio,
+                    onOpenPinSettings = onOpenPinSettings,
+                    onGrantExtraMinutes = onGrantExtraMinutes,
+                    onPreviewBedtime = onPreviewBedtime,
                     modifier = contentModifier,
                 )
             }

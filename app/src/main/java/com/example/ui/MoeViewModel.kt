@@ -16,6 +16,8 @@ import com.example.data.MoeStoryCatalog
 import com.example.data.MoeUserSession
 import com.example.data.SampleMiTichaBuddyRepository
 import com.example.data.VoucherRedeemResult
+import com.example.ui.components.PinGateMode
+import com.example.ui.screens.ChildGamesDestination
 import com.example.ui.screens.WordGameMode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -54,6 +56,12 @@ enum class BookStoreSegment {
     BOOKMARK,
 }
 
+enum class PinGateAction {
+    EXIT_TO_PARENT,
+    UNLOCK_BEDTIME,
+    SET_NEW_PIN,
+}
+
 data class MoeUiState(
     val currentScreen: AppScreen = AppScreen.Loading,
     val selectedTab: ParentTab = ParentTab.HOME,
@@ -82,9 +90,14 @@ data class MoeUiState(
     val isSavingChild: Boolean = false,
     @param:StringRes val addChildErrorRes: Int? = null,
     val isMenuOpen: Boolean = false,
-    val gamesModeIsMediaDetective: Boolean = false,
+    val gamesDestination: ChildGamesDestination = ChildGamesDestination.WORD_GAMES,
     val gamesInitialWordMode: WordGameMode = WordGameMode.WORD_MATCH,
     val preferStorySpelling: Boolean = false,
+    val isPinGateOpen: Boolean = false,
+    val pinGateMode: PinGateMode = PinGateMode.VERIFY,
+    val pinGateAction: PinGateAction = PinGateAction.EXIT_TO_PARENT,
+    val isBedtimePreviewForced: Boolean = false,
+    val bedtimeParentUnlocked: Boolean = false,
     val buddyMessages: List<BuddyMessage> = listOf(
         BuddyMessage(
             id = "welcome_buddy",
@@ -120,9 +133,14 @@ private data class ParentUiControls(
     val isSavingChild: Boolean = false,
     @param:StringRes val addChildErrorRes: Int? = null,
     val isMenuOpen: Boolean = false,
-    val gamesModeIsMediaDetective: Boolean = false,
+    val gamesDestination: ChildGamesDestination = ChildGamesDestination.WORD_GAMES,
     val gamesInitialWordMode: WordGameMode = WordGameMode.WORD_MATCH,
     val preferStorySpelling: Boolean = false,
+    val isPinGateOpen: Boolean = false,
+    val pinGateMode: PinGateMode = PinGateMode.VERIFY,
+    val pinGateAction: PinGateAction = PinGateAction.EXIT_TO_PARENT,
+    val isBedtimePreviewForced: Boolean = false,
+    val bedtimeParentUnlocked: Boolean = false,
     val buddyMessages: List<BuddyMessage> = listOf(
         BuddyMessage(
             id = "welcome_buddy",
@@ -181,9 +199,14 @@ class MoeViewModel(
             isSavingChild = ctrl.isSavingChild,
             addChildErrorRes = ctrl.addChildErrorRes,
             isMenuOpen = ctrl.isMenuOpen,
-            gamesModeIsMediaDetective = ctrl.gamesModeIsMediaDetective,
+            gamesDestination = ctrl.gamesDestination,
             gamesInitialWordMode = ctrl.gamesInitialWordMode,
             preferStorySpelling = ctrl.preferStorySpelling,
+            isPinGateOpen = ctrl.isPinGateOpen,
+            pinGateMode = ctrl.pinGateMode,
+            pinGateAction = ctrl.pinGateAction,
+            isBedtimePreviewForced = ctrl.isBedtimePreviewForced,
+            bedtimeParentUnlocked = ctrl.bedtimeParentUnlocked,
             buddyMessages = ctrl.buddyMessages,
         )
     }.stateIn(
@@ -219,8 +242,26 @@ class MoeViewModel(
                     childTab = ChildTab.HOME,
                     selectedChildDetail = null,
                     isMenuOpen = false,
+                    isBedtimePreviewForced = false,
+                    bedtimeParentUnlocked = false,
                 )
             }
+        }
+    }
+
+    fun requestSwitchToParent() {
+        val pin = uiState.value.session.parentPin
+        if (!pin.isNullOrEmpty()) {
+            controls.update {
+                it.copy(
+                    isPinGateOpen = true,
+                    pinGateMode = PinGateMode.VERIFY,
+                    pinGateAction = PinGateAction.EXIT_TO_PARENT,
+                    isMenuOpen = false,
+                )
+            }
+        } else {
+            exitToParentMode()
         }
     }
 
@@ -232,8 +273,99 @@ class MoeViewModel(
                     forcedScreen = AppScreen.ParentHome,
                     selectedTab = ParentTab.HOME,
                     isMenuOpen = false,
+                    isPinGateOpen = false,
+                    isBedtimePreviewForced = false,
+                    bedtimeParentUnlocked = false,
                 )
             }
+        }
+    }
+
+    fun openPinSettings() {
+        controls.update {
+            it.copy(
+                isPinGateOpen = true,
+                pinGateMode = PinGateMode.SET_NEW,
+                pinGateAction = PinGateAction.SET_NEW_PIN,
+            )
+        }
+    }
+
+    fun dismissPinGate() {
+        controls.update { it.copy(isPinGateOpen = false) }
+    }
+
+    fun onPinGateSuccess(pin: String) {
+        val action = controls.value.pinGateAction
+        when (action) {
+            PinGateAction.SET_NEW_PIN -> {
+                viewModelScope.launch { repository.setParentPin(pin) }
+                controls.update { it.copy(isPinGateOpen = false) }
+            }
+            PinGateAction.EXIT_TO_PARENT -> {
+                exitToParentMode()
+            }
+            PinGateAction.UNLOCK_BEDTIME -> {
+                controls.update {
+                    it.copy(
+                        isPinGateOpen = false,
+                        bedtimeParentUnlocked = true,
+                    )
+                }
+            }
+        }
+    }
+
+    fun removeParentPin() {
+        viewModelScope.launch { repository.setParentPin(null) }
+        controls.update { it.copy(isPinGateOpen = false) }
+    }
+
+    fun requestBedtimeUnlock() {
+        val pin = uiState.value.session.parentPin
+        if (!pin.isNullOrEmpty()) {
+            controls.update {
+                it.copy(
+                    isPinGateOpen = true,
+                    pinGateMode = PinGateMode.VERIFY,
+                    pinGateAction = PinGateAction.UNLOCK_BEDTIME,
+                )
+            }
+        } else {
+            controls.update { it.copy(bedtimeParentUnlocked = true) }
+        }
+    }
+
+    fun previewBedtimeScreen(childId: String) {
+        viewModelScope.launch {
+            repository.setActiveChild(childId)
+            controls.update {
+                it.copy(
+                    forcedScreen = AppScreen.ChildShell,
+                    isBedtimePreviewForced = true,
+                    bedtimeParentUnlocked = false,
+                    isMenuOpen = false,
+                )
+            }
+        }
+    }
+
+    fun grantExtraDailyMinutes(childId: String? = null, extraMinutes: Int = 10) {
+        val targetId = childId ?: uiState.value.session.activeChild?.id ?: return
+        viewModelScope.launch {
+            repository.grantExtraDailyMinutes(targetId, extraMinutes)
+            controls.update {
+                it.copy(
+                    isBedtimePreviewForced = false,
+                    bedtimeParentUnlocked = false,
+                )
+            }
+        }
+    }
+
+    fun addLearningMinute() {
+        viewModelScope.launch {
+            repository.addLearningMinutes(1)
         }
     }
 
@@ -246,8 +378,24 @@ class MoeViewModel(
             it.copy(
                 forcedScreen = AppScreen.ChildShell,
                 childTab = tab,
-                gamesModeIsMediaDetective = mediaDetectiveFirst,
+                gamesDestination = if (mediaDetectiveFirst) {
+                    ChildGamesDestination.MEDIA_DETECTIVE
+                } else {
+                    ChildGamesDestination.WORD_GAMES
+                },
                 gamesInitialWordMode = wordGameMode,
+                preferStorySpelling = false,
+                isMenuOpen = false,
+            )
+        }
+    }
+
+    fun openGamesDestination(destination: ChildGamesDestination) {
+        controls.update {
+            it.copy(
+                forcedScreen = AppScreen.ChildShell,
+                childTab = ChildTab.GAMES,
+                gamesDestination = destination,
                 preferStorySpelling = false,
                 isMenuOpen = false,
             )
@@ -259,7 +407,7 @@ class MoeViewModel(
             it.copy(
                 forcedScreen = AppScreen.ChildShell,
                 childTab = ChildTab.GAMES,
-                gamesModeIsMediaDetective = false,
+                gamesDestination = ChildGamesDestination.WORD_GAMES,
                 gamesInitialWordMode = WordGameMode.SPELLING_SPRINT,
                 preferStorySpelling = true,
                 isMenuOpen = false,
@@ -272,7 +420,7 @@ class MoeViewModel(
         startPage: Int? = null,
         autoPlay: Boolean = false,
     ) {
-        val savedPage = uiState.value.session.storyPageProgress[story.id] ?: 1
+        val savedPage = uiState.value.session.activeProgress.storyPageProgress[story.id] ?: 1
         val resolvedPage = (startPage ?: savedPage).coerceIn(1, story.pages.size)
         viewModelScope.launch {
             repository.updateReadingProgress(story.id, resolvedPage)
@@ -314,6 +462,24 @@ class MoeViewModel(
     fun awardGameStar() {
         viewModelScope.launch {
             repository.addGameStar(1)
+        }
+    }
+
+    fun recordMathAnswer(correct: Boolean) {
+        viewModelScope.launch {
+            repository.recordMathAnswer(correct)
+        }
+    }
+
+    fun recordDetectiveAnswer(correct: Boolean) {
+        viewModelScope.launch {
+            repository.recordDetectiveAnswer(correct)
+        }
+    }
+
+    fun toggleInstalledWordPack(packId: String) {
+        viewModelScope.launch {
+            repository.toggleInstalledWordPack(packId)
         }
     }
 

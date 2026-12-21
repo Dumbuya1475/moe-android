@@ -335,4 +335,64 @@
     <string name="spelling_story_featured_badge">From Story: %1$s</string>
     <string name="spelling_phonics_badge">Phonics &amp; Salone Mix</string>
     <string name="spelling_random_btn">Shuffle</string>
+
+    <!-- Parent 4-Digit PIN Gate & Bedtime Timer Screen -->
+    <string name="pin_gate_verify_title">Parent PIN Required</string>
+    <string name="pin_gate_verify_sub">Enter your 4-digit parent PIN to continue.</string>
+    <string name="pin_gate_set_title">Set 4-Digit Parent PIN</string>
+    <string name="pin_gate_set_sub">Protects Parent Mode, purchases, and bedtime overrides.</string>
+    <string name="pin_gate_wrong">Wrong PIN — please try again.</string>
+    <string name="pin_gate_saved">Parent 4-digit PIN saved!</string>
+    <string name="pin_gate_remove">Remove PIN</string>
+    <string name="pin_gate_cancel">Cancel</string>
+    <string name="setting_pin_title">Parent 4-Digit PIN Lock</string>
+    <string name="setting_pin_enabled_sub">Active · Required when leaving Child Mode</string>
+    <string name="setting_pin_disabled_sub">Not set · Tap to protect Parent Mode</string>
+    <string name="setting_pin_btn_set">Set PIN</string>
+    <string name="setting_pin_btn_change">Change</string>
+    <string name="setting_bedtime_preview_btn">Preview Bedtime Screen</string>
+    <string name="setting_add_bonus_time_btn">+10 min Today</string>
+    <string name="bedtime_lock_title">Sweet Dreams, %1$s!</string>
+    <string name="bedtime_goal_title">Daily Goal Reached, %1$s!</string>
+    <string name="bedtime_lock_sub">Your eyes worked hard today! Time to rest and read again tomorrow.</string>
+    <string name="bedtime_stats_summary">%1$d min read · %2$d stars · %3$d-day streak</string>
+    <string name="bedtime_parent_unlock">Parent Unlock (+10 min / Exit)</string>
+    <string name="bedtime_exit_to_parent">Return to Parent Mode</string>
+    <string name="bedtime_grant_extra_btn">Add +10 More Minutes</string>
+
+    <!-- Math Sprint, Word Packs & Voice Pronunciation Tips -->
+    <string name="tab_math_sprint">Math Sprint</string>
+    <string name="tab_word_packs">Word Packs</string>
+    <string name="tile_math_sprint">Math Sprint</string>
+    <string name="tile_math_sprint_sub">Story math &amp; counting</string>
+    <string name="tile_word_packs">Word Packs</string>
+    <string name="tile_word_packs_sub">%1$d offline packs</string>
+    <string name="math_sprint_title">Story Math Sprint</string>
+    <string name="math_sprint_hear_btn">Hear Problem</string>
+    <string name="math_sprint_correct">Spot on! %1$s</string>
+    <string name="math_sprint_retry">Good try! Re-read the story clue and pick again.</string>
+    <string name="packs_screen_title">Offline Phonics &amp; Word Packs</string>
+    <string name="packs_screen_sub">Save compact packs once — learn anytime with zero data!</string>
+    <string name="packs_install_btn">Save Offline</string>
+    <string name="packs_installed_badge">Saved Offline ✓</string>
+    <string name="packs_open_cards_btn">Open Cards</string>
+    <string name="packs_remove_btn">Remove</string>
+    <string name="voice_tip_btn">Voice Tip</string>
+    <string name="voice_tip_krio_prefix">Krio Tip:</string>
+    <string name="voice_tip_syllables_label">Sound it out: %1$s</string>
+    <string name="mil_shuffle_btn">Shuffle</string>
+    <string name="mil_krio_tip_btn">Hear Krio Tip</string>
+    <string name="mil_accuracy_pill">Accuracy: %1$d/%2$d</string>
+
+    <!-- Per-Child Parent Analytics -->
+    <string name="analytics_child_badge">Progress for %1$s</string>
+    <string name="analytics_known_words_title">Known Reading Words (%1$d)</string>
+    <string name="analytics_known_words_empty">Have your child read in Solo Check mode to track known words here.</string>
+    <string name="analytics_tricky_words_title">Tricky Spelling Words (%1$d)</string>
+    <string name="analytics_tricky_words_empty">No saved tricky words right now — great reading!</string>
+    <string name="analytics_math_accuracy">Math Sprint Accuracy</string>
+    <string name="analytics_detective_accuracy">Media Detective Accuracy</string>
+    <string name="stat_streak_label">Day streak</string>
+    <string name="stat_known_words_label">Known words</string>
+    <string name="stat_tricky_words_label">Tricky words</string>
 </resources>

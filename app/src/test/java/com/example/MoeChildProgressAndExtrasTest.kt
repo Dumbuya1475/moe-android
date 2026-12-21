@@ -1,0 +1,228 @@
+package com.example
+
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
+import androidx.test.core.app.ApplicationProvider
+import com.example.data.LearningAgeTier
+import com.example.data.MoeLearningExtrasEngine
+import com.example.data.MoePreferencesRepository
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.RuleChain
+import org.junit.rules.TestWatcher
+import org.junit.runner.Description
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class MoeChildProgressAndExtrasTest {
+
+    private val resetPrefsRule = object : TestWatcher() {
+        override fun starting(description: Description) {
+            runBlocking {
+                MoePreferencesRepository(ApplicationProvider.getApplicationContext()).resetAllPreferences()
+            }
+        }
+    }
+
+    private val composeTestRule = createAndroidComposeRule<MainActivity>()
+
+    @get:Rule
+    val ruleChain: RuleChain = RuleChain.outerRule(resetPrefsRule).around(composeTestRule)
+
+    private fun waitForTag(tag: String, timeoutMs: Long = 5000L) {
+        composeTestRule.waitUntil(timeoutMs) {
+            composeTestRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    private fun waitForText(text: String, timeoutMs: Long = 5000L) {
+        composeTestRule.waitUntil(timeoutMs) {
+            composeTestRule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Test
+    fun `repository isolates progress, stars, words, and stats per child profile`() = runBlocking {
+        val repo = MoePreferencesRepository(ApplicationProvider.getApplicationContext())
+        repo.addChildProfile(name = "Aminata Kamara", age = 6, classLevel = 1, pickedPhotoUri = null)
+        repo.addChildProfile(name = "Samba Sesay", age = 9, classLevel = 4, pickedPhotoUri = null)
+
+        val children = repo.sessionFlow.first().children
+        assertEquals(2, children.size)
+        val aminata = children[0]
+        val samba = children[1]
+
+        // Switch to Aminata and record progress
+        repo.setActiveChild(aminata.id)
+        repo.addGameStar(3)
+        repo.markReadingWordKnown("banana")
+        repo.savePracticeSpellingWord("mango")
+        repo.updateReadingProgress("story_ola_and_ball", 3)
+        repo.recordMathAnswer(true)
+        repo.recordDetectiveAnswer(false)
+        repo.addLearningMinutes(5)
+
+        // Switch to Samba and record distinct progress
+        repo.setActiveChild(samba.id)
+        repo.addGameStar(1)
+        repo.markReadingWordKnown("wisdom")
+        repo.savePracticeSpellingWord("riverbank")
+        repo.recordMathAnswer(true)
+        repo.recordMathAnswer(true)
+        repo.recordDetectiveAnswer(true)
+        repo.grantExtraDailyMinutes(samba.id, 10)
+
+        val session = repo.sessionFlow.first()
+        val pA = session.progressForChild(aminata.id)
+        val pS = session.progressForChild(samba.id)
+
+        assertEquals(4, pA.gameStars) // 3 direct + 1 correct Math Sprint
+        assertEquals(setOf("banana"), pA.knownReadingWords)
+        assertEquals(setOf("mango"), pA.practiceSpellingWords)
+        assertEquals(3, pA.storyPageProgress["story_ola_and_ball"])
+        assertEquals(1, pA.mathCorrectCount)
+        assertEquals(1, pA.mathAttemptCount)
+        assertEquals(0, pA.detectiveCorrectCount)
+        assertEquals(1, pA.detectiveAttemptCount)
+        assertEquals(5, pA.dailyMinutesUsed)
+
+        assertEquals(4, pS.gameStars) // 1 direct + 2 correct Math Sprint + 1 correct Media Detective
+        assertEquals(setOf("wisdom"), pS.knownReadingWords)
+        assertEquals(setOf("riverbank"), pS.practiceSpellingWords)
+        assertTrue(pS.storyPageProgress.isEmpty())
+        assertEquals(2, pS.mathCorrectCount)
+        assertEquals(1, pS.detectiveCorrectCount)
+        assertEquals(10, pS.dailyBonusMinutes)
+
+        // Test PIN & offline word packs persistence
+        repo.setParentPin("2580")
+        repo.toggleInstalledWordPack("pack_krio_greetings")
+        val updated = repo.sessionFlow.first()
+        assertEquals("2580", updated.parentPin)
+        assertTrue("pack_krio_greetings" in updated.installedWordPackIds)
+
+        repo.toggleInstalledWordPack("pack_krio_greetings")
+        repo.setParentPin(null)
+        val cleared = repo.sessionFlow.first()
+        assertFalse("pack_krio_greetings" in cleared.installedWordPackIds)
+        assertNull(cleared.parentPin)
+
+        // Removing child removes orphaned progress entry
+        repo.removeChildProfile(aminata.id)
+        val afterRemove = repo.sessionFlow.first()
+        assertNull(afterRemove.childProgressById[aminata.id])
+        assertNotNull(afterRemove.childProgressById[samba.id])
+    }
+
+    @Test
+    fun `offline extras engine provides tiered clues, math stories, packs, and voice tips`() {
+        assertEquals(12, MoeLearningExtrasEngine.mediaDetectiveClues.size)
+        val earlyClues = MoeLearningExtrasEngine.cluesForTier(LearningAgeTier.EARLY)
+        val olderClues = MoeLearningExtrasEngine.cluesForTier(LearningAgeTier.OLDER)
+        assertTrue(earlyClues.isNotEmpty())
+        assertTrue(olderClues.size >= earlyClues.size)
+        assertEquals(12, olderClues.size)
+
+        LearningAgeTier.entries.forEach { tier ->
+            val p = MoeLearningExtrasEngine.buildMathSprintProblem(tier, problemIndex = 0, roundSeed = 1)
+            assertTrue(p.options.contains(p.correctAnswer))
+            assertTrue(p.options.size >= 4)
+        }
+
+        assertEquals(5, MoeLearningExtrasEngine.wordPacks.size)
+        val tip = MoeLearningExtrasEngine.buildPronunciationTip("Thank you", "Tenki")
+        assertTrue(tip.spokenPrompt.contains("Tenki"))
+        assertEquals("Ten-ki", tip.syllables)
+    }
+
+    @Test
+    fun `parent PIN gate protects child exit and bedtime preview unlocks cleanly`() {
+        waitForTag("onboarding_top_action_button")
+        composeTestRule.onNodeWithTag("onboarding_top_action_button").performClick()
+        waitForText("Welcome parent")
+
+        // Create a child profile
+        composeTestRule.onNodeWithTag("parent_home_empty_add_child_card").performClick()
+        waitForTag("add_child_name_input")
+        composeTestRule.onNodeWithTag("add_child_name_input").performTextInput("Kadiatu Bangura")
+        composeTestRule.onNodeWithTag("add_child_save_profile_button").performClick()
+        waitForText("Welcome parent")
+
+        // Open Profiles -> Setting -> Set 4-digit PIN (1234)
+        composeTestRule.onNodeWithTag("bottom_nav_profiles").performClick()
+        waitForTag("routine_tab_setting")
+        composeTestRule.onNodeWithTag("routine_tab_setting").performClick()
+        composeTestRule.onNodeWithTag("routine_list")
+            .performScrollToNode(hasTestTag("setting_pin_action_button"))
+        composeTestRule.onNodeWithTag("setting_pin_action_button").performClick()
+
+        waitForTag("parent_pin_dialog")
+        composeTestRule.onNodeWithTag("pin_key_1").performClick()
+        composeTestRule.onNodeWithTag("pin_key_2").performClick()
+        composeTestRule.onNodeWithTag("pin_key_3").performClick()
+        composeTestRule.onNodeWithTag("pin_key_4").performClick()
+        composeTestRule.waitForIdle()
+
+        // Preview Bedtime Screen
+        composeTestRule.onNodeWithTag("routine_list")
+            .performScrollToNode(hasTestTag("setting_preview_bedtime_button"))
+        composeTestRule.onNodeWithTag("setting_preview_bedtime_button").performClick()
+        waitForTag("bedtime_lock_screen")
+        composeTestRule.onNodeWithTag("bedtime_lock_screen").assertIsDisplayed()
+
+        // Request parent unlock -> enter wrong PIN -> verify error -> enter correct PIN
+        composeTestRule.onNodeWithTag("bedtime_parent_unlock_button").performClick()
+        waitForTag("parent_pin_dialog")
+        composeTestRule.onNodeWithTag("pin_key_9").performClick()
+        composeTestRule.onNodeWithTag("pin_key_9").performClick()
+        composeTestRule.onNodeWithTag("pin_key_9").performClick()
+        composeTestRule.onNodeWithTag("pin_key_9").performClick()
+        waitForTag("parent_pin_error_text")
+        composeTestRule.onNodeWithTag("parent_pin_error_text").assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag("pin_key_1").performClick()
+        composeTestRule.onNodeWithTag("pin_key_2").performClick()
+        composeTestRule.onNodeWithTag("pin_key_3").performClick()
+        composeTestRule.onNodeWithTag("pin_key_4").performClick()
+        waitForTag("bedtime_grant_extra_button")
+        composeTestRule.onNodeWithTag("bedtime_grant_extra_button").performClick()
+
+        // Back inside Child Home -> open Math Sprint and Word Packs
+        waitForTag("child_home_vertical_list")
+        composeTestRule.onNodeWithTag("child_home_vertical_list")
+            .performScrollToNode(hasTestTag("tile_math_sprint"))
+        composeTestRule.onNodeWithTag("tile_math_sprint").performClick()
+        waitForTag("math_problem_card")
+        composeTestRule.onNodeWithTag("math_problem_card").assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag("child_nav_home").performClick()
+        waitForTag("child_home_vertical_list")
+        composeTestRule.onNodeWithTag("child_home_vertical_list")
+            .performScrollToNode(hasTestTag("tile_word_packs"))
+        composeTestRule.onNodeWithTag("tile_word_packs").performClick()
+        waitForTag("pack_install_pack_krio_greetings")
+        composeTestRule.onNodeWithTag("pack_install_pack_krio_greetings").performClick()
+        waitForTag("pack_open_pack_krio_greetings")
+        composeTestRule.onNodeWithTag("pack_open_pack_krio_greetings").performClick()
+        waitForTag("pack_flashcard_surface")
+        composeTestRule.onNodeWithTag("pack_flashcard_surface").assertIsDisplayed()
+    }
+}

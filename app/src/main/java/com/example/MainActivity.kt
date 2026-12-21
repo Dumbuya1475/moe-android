@@ -27,6 +27,8 @@ import com.example.ui.AppScreen
 import com.example.ui.MoeViewModel
 import com.example.ui.components.BookCheckoutModalSheet
 import com.example.ui.components.OrdersHistoryModalSheet
+import com.example.ui.components.ParentPinGateDialog
+import com.example.ui.components.PinGateMode
 import com.example.ui.components.VoucherRedeemModalSheet
 import com.example.ui.screens.AddChildScreen
 import com.example.ui.screens.BookPurchaseScreen
@@ -101,6 +103,11 @@ class MainActivity : ComponentActivity() {
                                     onCloseChildDetail = viewModel::closeChildDetail,
                                     onUpdateChildRoutine = viewModel::updateChildRoutine,
                                     onUpdateSensoryAudio = viewModel::setSensoryAudio,
+                                    onOpenPinSettings = viewModel::openPinSettings,
+                                    onGrantExtraMinutes = { childId ->
+                                        viewModel.grantExtraDailyMinutes(childId, 10)
+                                    },
+                                    onPreviewBedtime = viewModel::previewBedtimeScreen,
                                     onRemoveChild = viewModel::removeChildProfile,
                                     onToggleBookmark = viewModel::toggleBookmark,
                                     onOpenStory = viewModel::openStory,
@@ -164,34 +171,44 @@ class MainActivity : ComponentActivity() {
                                     childTab = uiState.childTab,
                                     session = uiState.session,
                                     allStories = uiState.allStories,
-                                    gamesModeIsMediaDetective = uiState.gamesModeIsMediaDetective,
+                                    gamesDestination = uiState.gamesDestination,
                                     gamesInitialWordMode = uiState.gamesInitialWordMode,
                                     preferStorySpelling = uiState.preferStorySpelling,
                                     buddyMessages = uiState.buddyMessages,
                                     isMenuOpen = uiState.isMenuOpen,
+                                    isBedtimePreviewForced = uiState.isBedtimePreviewForced,
+                                    bedtimeParentUnlocked = uiState.bedtimeParentUnlocked,
                                     onSelectChildTab = viewModel::selectChildTab,
+                                    onOpenGamesDestination = viewModel::openGamesDestination,
                                     onOpenReading = { story, autoPlay ->
                                         viewModel.openChildReading(story, autoPlay = autoPlay)
                                     },
                                     onToggleBookmark = viewModel::toggleBookmark,
                                     onToggleSensoryAudio = viewModel::toggleSensoryAudio,
                                     onAwardGameStar = viewModel::awardGameStar,
+                                    onRecordMathAnswer = viewModel::recordMathAnswer,
+                                    onRecordDetectiveAnswer = viewModel::recordDetectiveAnswer,
+                                    onToggleInstallWordPack = viewModel::toggleInstalledWordPack,
+                                    onAddLearningMinute = viewModel::addLearningMinute,
+                                    onRequestBedtimeUnlock = viewModel::requestBedtimeUnlock,
+                                    onGrantExtraMinutes = { viewModel.grantExtraDailyMinutes() },
                                     onRemovePracticeWord = viewModel::removePracticeWord,
                                     onAskMiTicha = viewModel::askMiTicha,
                                     onOpenMenu = viewModel::openMenu,
                                     onCloseMenu = viewModel::closeMenu,
-                                    onSwitchToParent = viewModel::exitToParentMode,
+                                    onSwitchToParent = viewModel::requestSwitchToParent,
                                     onReplayIntro = viewModel::replayIntro,
                                 )
                             }
                             AppScreen.ChildReading -> {
+                                val childProgress = uiState.session.activeProgress
                                 ChildReadingScreen(
                                     story = uiState.readingStory,
                                     currentPageOneBased = uiState.readingPageOneBased,
                                     autoPlayOnLaunch = uiState.readingAutoPlay,
                                     soundEnabled = uiState.session.soundEffectsEnabled || uiState.session.voicePromptsEnabled,
-                                    practiceSpellingWords = uiState.session.practiceSpellingWords,
-                                    knownReadingWords = uiState.session.knownReadingWords,
+                                    practiceSpellingWords = childProgress.practiceSpellingWords,
+                                    knownReadingWords = childProgress.knownReadingWords,
                                     onToggleSensoryAudio = viewModel::toggleSensoryAudio,
                                     onAwardStar = viewModel::awardGameStar,
                                     onSavePracticeWord = viewModel::savePracticeWord,
@@ -200,7 +217,7 @@ class MainActivity : ComponentActivity() {
                                     onMarkWordNeedsHelp = viewModel::markWordNeedsHelp,
                                     onOpenSpellingPractice = viewModel::openSpellingPracticeFromReading,
                                     onRateStory = { stars, comment ->
-                                        val childName = uiState.session.children.firstOrNull()?.firstName ?: "Young Reader"
+                                        val childName = uiState.session.activeChild?.firstName ?: "Young Reader"
                                         viewModel.submitBookReview(
                                             storyId = uiState.readingStory.id,
                                             reviewerName = childName,
@@ -263,6 +280,20 @@ class MainActivity : ComponentActivity() {
                                 viewModel.closeOrdersSheet()
                                 viewModel.openBookPurchasePage(book)
                             },
+                        )
+                    }
+
+                    if (uiState.isPinGateOpen) {
+                        ParentPinGateDialog(
+                            mode = uiState.pinGateMode,
+                            expectedPin = uiState.session.parentPin,
+                            onSuccess = viewModel::onPinGateSuccess,
+                            onRemovePin = if (uiState.pinGateMode == PinGateMode.SET_NEW && uiState.session.parentPin != null) {
+                                viewModel::removeParentPin
+                            } else {
+                                null
+                            },
+                            onDismiss = viewModel::dismissPinGate,
                         )
                     }
                 }
