@@ -1044,7 +1044,6 @@ fun ChildRoutineAndSafetyContent(
                                     )
                                     onUpdateSensoryAudio(draftSoundEffects, draftVoicePrompts)
                                     audio.playEffect(SoundEffectType.SPARKLE_SUCCESS)
-                                    audio.speakPrompt("Settings saved!")
                                     showSavedBanner = true
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = MoeAmberAccent),

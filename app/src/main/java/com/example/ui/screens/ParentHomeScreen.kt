@@ -467,7 +467,6 @@ fun ParentHomeScreen(
                         .clip(RoundedCornerShape(12.dp))
                         .clickable {
                             audio.playEffect(SoundEffectType.BOOK_OPEN)
-                            audio.speakPrompt("Switching to child mode! Let's learn!")
                             onOpenChildMode(null)
                         }
                         .testTag("menu_switch_to_child"),

@@ -483,6 +483,18 @@ class MoeViewModel(
         }
     }
 
+    fun markStoryCompleted(storyId: String) {
+        viewModelScope.launch {
+            repository.markStoryCompleted(storyId)
+        }
+    }
+
+    fun markWordPackCompleted(packId: String) {
+        viewModelScope.launch {
+            repository.markWordPackCompleted(packId)
+        }
+    }
+
     fun savePracticeWord(word: String) {
         viewModelScope.launch {
             repository.savePracticeSpellingWord(word)
@@ -682,7 +694,11 @@ class MoeViewModel(
     fun toggleSensoryAudio() {
         val current = uiState.value.session
         val anyOn = current.soundEffectsEnabled || current.voicePromptsEnabled
-        setSensoryAudio(soundEffects = !anyOn, voicePrompts = !anyOn)
+        if (anyOn) {
+            setSensoryAudio(soundEffects = false, voicePrompts = false)
+        } else {
+            setSensoryAudio(soundEffects = true, voicePrompts = false)
+        }
     }
 
     fun setSensoryAudio(soundEffects: Boolean, voicePrompts: Boolean) {

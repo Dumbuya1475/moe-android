@@ -146,7 +146,6 @@ fun AnimatedStoryPageHero(
             ) {
                 tapBurstKey++
                 audio.playEffect(SoundEffectType.SPARKLE_SUCCESS)
-                audio.speakPrompt(page.sceneCaption, interruptPassage = false)
             }
             .testTag("reading_animated_scene"),
     ) {
@@ -232,10 +231,6 @@ fun AnimatedStoryPageHero(
                     val next = !animateMotion
                     animateMotion = next
                     audio.playEffect(SoundEffectType.TAP_POP)
-                    audio.speakPrompt(
-                        if (next) "Live scene playing!" else "Scene paused!",
-                        interruptPassage = false,
-                    )
                 },
                 modifier = Modifier.testTag("reading_scene_motion_toggle"),
             ) {

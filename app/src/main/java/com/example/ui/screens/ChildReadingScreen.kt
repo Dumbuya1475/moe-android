@@ -101,10 +101,12 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.audio.LocalMoeAudio
 import com.example.audio.SoundEffectType
+import com.example.data.MoeStickersCatalog
 import com.example.data.MoeStory
 import com.example.data.StoryPage
 import com.example.ui.components.AnimatedStoryPageHero
 import com.example.ui.components.SparkleBurstOverlay
+import com.example.ui.components.StickerUnlockCelebrationDialog
 import com.example.ui.theme.MoeAmberAccent
 import com.example.ui.theme.MoeDividerBlue
 import com.example.ui.theme.MoeGoldSoft
@@ -168,8 +170,10 @@ fun ChildReadingScreen(
     soundEnabled: Boolean = true,
     practiceSpellingWords: Set<String> = emptySet(),
     knownReadingWords: Set<String> = emptySet(),
+    unlockedStickerIds: Set<String> = emptySet(),
     onToggleSensoryAudio: () -> Unit = {},
     onAwardStar: () -> Unit = {},
+    onStoryCompleted: (String) -> Unit = {},
     onSavePracticeWord: (String) -> Unit = {},
     onRemovePracticeWord: (String) -> Unit = {},
     onMarkWordKnown: (String) -> Unit = {},
@@ -200,7 +204,7 @@ fun ChildReadingScreen(
 
     var autoPlayedOnce by remember(story.id) { mutableStateOf(false) }
     var showFinishRateDialog by remember(story.id) { mutableStateOf(false) }
-    var finishStars by remember(story.id) { mutableIntStateOf(5) }
+    var wasStickerNewlyUnlocked by remember(story.id) { mutableStateOf(false) }
 
     // Keep HorizontalPager synced when Next/Back buttons update currentPageOneBased
     LaunchedEffect(pageIndex) {
@@ -288,9 +292,7 @@ fun ChildReadingScreen(
                                 onToggleSensoryAudio()
                                 if (!soundEnabled) {
                                     audio.soundEffectsEnabled = true
-                                    audio.voicePromptsEnabled = true
                                     audio.playEffect(SoundEffectType.SPARKLE_SUCCESS)
-                                    audio.speakPrompt("Sounds on!")
                                 }
                             },
                             modifier = Modifier.testTag("reading_sound_toggle_button"),
@@ -423,7 +425,10 @@ fun ChildReadingScreen(
                                     audio.playPageTurn(story.title, next, totalPages)
                                     onGoToPage(next)
                                 } else {
-                                    audio.playCelebration("Hooray! You finished ${story.title}! How many stars?")
+                                    val sticker = MoeStickersCatalog.stickerForStory(story.id)
+                                    wasStickerNewlyUnlocked = sticker.id !in unlockedStickerIds
+                                    onStoryCompleted(story.id)
+                                    audio.playCelebration("Hooray! You finished ${story.title}! You unlocked a sticker!")
                                     showFinishRateDialog = true
                                 }
                             },
@@ -581,88 +586,25 @@ fun ChildReadingScreen(
     }
 
     if (showFinishRateDialog) {
-        AlertDialog(
-            onDismissRequest = {
+        val storySticker = remember(story.id) { MoeStickersCatalog.stickerForStory(story.id) }
+        StickerUnlockCelebrationDialog(
+            sticker = storySticker,
+            isNewlyUnlocked = wasStickerNewlyUnlocked,
+            headlineTitle = stringResource(R.string.finish_rate_title),
+            subtitleText = stringResource(R.string.sticker_unlock_story_sub, story.title),
+            confirmLabel = stringResource(R.string.finish_rate_save),
+            dismissLabel = stringResource(R.string.finish_rate_skip),
+            showRatingStars = true,
+            onConfirm = { stars ->
+                audio.playCelebration("Awesome! Plus one star for rating!")
+                onRateStory(stars, "Loved reading ${story.title}!")
                 showFinishRateDialog = false
                 onFinishStory()
             },
-            containerColor = Color.White,
-            title = {
-                Text(
-                    text = stringResource(R.string.finish_rate_title),
-                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-                    color = MoeNavy,
-                )
-            },
-            text = {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(
-                        text = stringResource(R.string.finish_rate_subtitle, story.title),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MoeInkDark,
-                    )
-                    Row(
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        (1..5).forEach { star ->
-                            val filled = star <= finishStars
-                            IconButton(
-                                onClick = {
-                                    finishStars = star
-                                    audio.playEffect(SoundEffectType.SPARKLE_SUCCESS)
-                                    audio.speakPrompt("$star stars!")
-                                },
-                                modifier = Modifier.testTag("finish_rate_star_$star"),
-                            ) {
-                                Icon(
-                                    imageVector = if (filled) Icons.Rounded.Star else Icons.Outlined.StarBorder,
-                                    contentDescription = stringResource(R.string.cd_star_rating, star),
-                                    tint = if (filled) MoeAmberAccent else MoeInkMuted,
-                                    modifier = Modifier.size(34.dp),
-                                )
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        audio.playCelebration("Awesome! Plus one star for rating!")
-                        onRateStory(finishStars, "Loved reading ${story.title}!")
-                        showFinishRateDialog = false
-                        onFinishStory()
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = MoeAmberAccent),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag("finish_rate_save_button"),
-                ) {
-                    Text(
-                        text = stringResource(R.string.finish_rate_save),
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = {
-                        audio.playEffect(SoundEffectType.TAP_POP)
-                        showFinishRateDialog = false
-                        onFinishStory()
-                    },
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag("finish_rate_skip_button"),
-                ) {
-                    Text(stringResource(R.string.finish_rate_skip))
-                }
+            onDismiss = {
+                audio.playEffect(SoundEffectType.TAP_POP)
+                showFinishRateDialog = false
+                onFinishStory()
             },
         )
     }
@@ -880,9 +822,6 @@ private fun ReadingStoryPageBody(
                 if (token.cleanWord.equals(page.highlightWord, ignoreCase = true)) {
                     showVocabHelper = !showVocabHelper
                     audio.playEffect(SoundEffectType.TAP_POP)
-                    if (showVocabHelper) {
-                        audio.speakPrompt("Word clue for ${page.highlightWord}!")
-                    }
                 } else {
                     audio.playEffect(SoundEffectType.TAP_POP)
                     audio.speakExplicitWord(token.cleanWord, "read_tap_${token.cleanWord}")
@@ -1230,9 +1169,6 @@ private fun ReadingStoryPageBody(
                     onClick = {
                         showVocabHelper = !showVocabHelper
                         audio.playEffect(SoundEffectType.TAP_POP)
-                        if (showVocabHelper) {
-                            audio.speakPrompt("Word clue for ${page.highlightWord}!")
-                        }
                     },
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier

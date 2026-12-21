@@ -33,7 +33,7 @@ enum class SoundEffectType {
 
 class MoeSensoryAudioController(context: Context?) {
     var soundEffectsEnabled: Boolean = true
-    var voicePromptsEnabled: Boolean = true
+    var voicePromptsEnabled: Boolean = false
 
     var ttsReady by mutableStateOf(false)
         private set

@@ -250,7 +250,6 @@ fun MediaDetectiveMilContent(
                     audio.playEffect(SoundEffectType.BOOK_OPEN)
                     roundSeed++
                     clueIndex = 0
-                    audio.speakPrompt("Shuffled ${tierClues.size} safety clues!")
                 },
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
@@ -274,7 +273,6 @@ fun MediaDetectiveMilContent(
                     owlBurstKey++
                     tipRevealed = true
                     audio.playEffect(SoundEffectType.SPARKLE_SUCCESS)
-                    audio.speakPrompt(currentClue.secretTip)
                 }
                 .testTag("mil_detective_owl_hero"),
         ) {
@@ -357,7 +355,6 @@ fun MediaDetectiveMilContent(
                     selected = showQuiz,
                     onClick = {
                         audio.playEffect(SoundEffectType.TAP_POP)
-                        audio.speakPrompt("Safety check! Ready to spot the safe choice?")
                         showQuiz = true
                     },
                     testTag = "mil_tab_quiz",
@@ -425,7 +422,6 @@ fun MediaDetectiveMilContent(
                                 if (tipRevealed) {
                                     owlBurstKey++
                                     audio.playEffect(SoundEffectType.SPARKLE_SUCCESS)
-                                    audio.speakPrompt(currentClue.secretTip)
                                 } else {
                                     audio.playEffect(SoundEffectType.TAP_POP)
                                 }

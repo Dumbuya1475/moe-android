@@ -133,7 +133,6 @@ fun ChildLibraryContent(
                             selected = activeFilter == LibraryTrackFilter.ALL,
                             onClick = {
                                 audio.playEffect(SoundEffectType.TAP_POP)
-                                audio.speakPrompt("All books and adventures!")
                                 activeFilter = LibraryTrackFilter.ALL
                             },
                             testTag = "library_filter_all",
@@ -146,7 +145,6 @@ fun ChildLibraryContent(
                             selected = activeFilter == LibraryTrackFilter.STORIES,
                             onClick = {
                                 audio.playEffect(SoundEffectType.TAP_POP)
-                                audio.speakPrompt("Showing storybooks for you!")
                                 activeFilter = LibraryTrackFilter.STORIES
                             },
                             testTag = "library_filter_stories",
@@ -159,7 +157,6 @@ fun ChildLibraryContent(
                             selected = activeFilter == LibraryTrackFilter.AUDIOBOOKS,
                             onClick = {
                                 audio.playEffect(SoundEffectType.TAP_POP)
-                                audio.speakPrompt("Listen and enjoy audiobooks!")
                                 activeFilter = LibraryTrackFilter.AUDIOBOOKS
                             },
                             testTag = "library_filter_audiobooks",
@@ -172,7 +169,6 @@ fun ChildLibraryContent(
                             selected = activeFilter == LibraryTrackFilter.NUMERACY,
                             onClick = {
                                 audio.playEffect(SoundEffectType.TAP_POP)
-                                audio.speakPrompt("Let's play with numbers!")
                                 activeFilter = LibraryTrackFilter.NUMERACY
                             },
                             testTag = "library_filter_numeracy",
@@ -187,7 +183,6 @@ fun ChildLibraryContent(
                 Surface(
                     onClick = {
                         audio.playEffect(SoundEffectType.BOOK_OPEN)
-                        audio.speakPrompt("Let's read ${featured.title}!")
                         onOpenReading(featured, false)
                     },
                     color = MoeLavenderChip,
@@ -229,7 +224,6 @@ fun ChildLibraryContent(
                             Button(
                                 onClick = {
                                     audio.playEffect(SoundEffectType.BOOK_OPEN)
-                                    audio.speakPrompt("Continuing ${featured.title}!")
                                     onOpenReading(featured, false)
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = MoeAmberAccent),
@@ -262,7 +256,6 @@ fun ChildLibraryContent(
                     },
                     onOpenReading = { story ->
                         audio.playEffect(SoundEffectType.BOOK_OPEN)
-                        audio.speakPrompt("Let's read ${story.title}!")
                         onOpenReading(story, false)
                     },
                     rowTag = "carousel_stories_row",
@@ -277,7 +270,6 @@ fun ChildLibraryContent(
                     books = audioBooks,
                     onListenBook = { story ->
                         audio.playEffect(SoundEffectType.BOOK_OPEN)
-                        audio.speakPrompt("Listen along to ${story.title}!")
                         onOpenReading(story, true)
                     },
                 )
@@ -291,7 +283,6 @@ fun ChildLibraryContent(
                     modules = numeracyModules,
                     onOpenModule = { story ->
                         audio.playEffect(SoundEffectType.BOOK_OPEN)
-                        audio.speakPrompt("Math adventure! Let's explore ${story.title}!")
                         onOpenReading(story, false)
                     },
                 )
@@ -310,7 +301,6 @@ fun ChildLibraryContent(
                     },
                     onOpenReading = { story ->
                         audio.playEffect(SoundEffectType.BOOK_OPEN)
-                        audio.speakPrompt("Storytime! ${story.title}!")
                         onOpenReading(story, false)
                     },
                     rowTag = "carousel_folktales_row",
@@ -328,7 +318,6 @@ fun ChildLibraryContent(
                     },
                     onOpenReading = { story ->
                         audio.playEffect(SoundEffectType.BOOK_OPEN)
-                        audio.speakPrompt("Adventure time! ${story.title}!")
                         onOpenReading(story, false)
                     },
                     rowTag = "carousel_science_row",

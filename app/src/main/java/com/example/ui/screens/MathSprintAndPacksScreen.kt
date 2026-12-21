@@ -23,8 +23,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
@@ -38,6 +40,7 @@ import androidx.compose.material.icons.rounded.Style
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -51,6 +54,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
@@ -65,10 +69,13 @@ import com.example.audio.LocalMoeAudio
 import com.example.audio.SoundEffectType
 import com.example.data.LearningAgeTier
 import com.example.data.MoeLearningExtrasEngine
+import com.example.data.MoeStickersCatalog
 import com.example.data.OfflineWordPack
 import com.example.ui.components.AnimatedStarCounterPill
+import com.example.ui.components.DieCutStickerBadge
 import com.example.ui.components.InteractiveWordPicture
 import com.example.ui.components.SparkleBurstOverlay
+import com.example.ui.components.StickerUnlockCelebrationDialog
 import com.example.ui.theme.MoeAmberAccent
 import com.example.ui.theme.MoeBorderSubtle
 import com.example.ui.theme.MoeGoldSoft
@@ -79,6 +86,7 @@ import com.example.ui.theme.MoeMatchCoral
 import com.example.ui.theme.MoeMatchMint
 import com.example.ui.theme.MoeNavy
 import com.example.ui.theme.MoeProgressGreen
+import com.example.ui.theme.MoeProgressTrack
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -395,15 +403,26 @@ fun WordPacksScreen(
     onToggleInstallPack: (String) -> Unit,
     onAwardStar: () -> Unit,
     modifier: Modifier = Modifier,
+    completedPackIds: Set<String> = emptySet(),
+    unlockedStickerIds: Set<String> = emptySet(),
+    onCompletePack: (String) -> Unit = {},
+    onOpenStickerBook: () -> Unit = {},
 ) {
     val audio = LocalMoeAudio.current
     var openedPack by remember { mutableStateOf<OfflineWordPack?>(null) }
 
     if (openedPack != null) {
+        val pack = openedPack!!
         PackFlashcardsViewer(
-            pack = openedPack!!,
+            pack = pack,
+            isStickerAlreadyUnlocked = MoeStickersCatalog.stickerForPack(pack.id).id in unlockedStickerIds,
             onBack = { openedPack = null },
             onAwardStar = onAwardStar,
+            onCompletePack = { onCompletePack(pack.id) },
+            onOpenStickerBook = {
+                openedPack = null
+                onOpenStickerBook()
+            },
             modifier = modifier,
         )
         return
@@ -418,25 +437,60 @@ fun WordPacksScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = stringResource(R.string.packs_screen_title),
-                    style = MaterialTheme.typography.headlineSmall.copy(
-                        fontSize = 21.sp,
-                        fontWeight = FontWeight.Bold,
-                    ),
-                    color = MoeInkDark,
-                )
-                Text(
-                    text = stringResource(R.string.packs_screen_sub),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MoeInkMuted,
-                )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.packs_screen_title),
+                            style = MaterialTheme.typography.headlineSmall.copy(
+                                fontSize = 21.sp,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            color = MoeInkDark,
+                        )
+                        Text(
+                            text = stringResource(R.string.packs_screen_sub),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MoeInkMuted,
+                        )
+                    }
+                    val totalPackStickers = MoeStickersCatalog.packStickers.size
+                    val unlockedPackStickers = MoeStickersCatalog.packStickers.count { it.id in unlockedStickerIds }
+                    Surface(
+                        onClick = {
+                            audio.playEffect(SoundEffectType.TAP_POP)
+                            onOpenStickerBook()
+                        },
+                        color = MoeGoldSoft,
+                        border = BorderStroke(1.dp, MoeAmberAccent),
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("packs_open_sticker_book_button"),
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        ) {
+                            Text(
+                                text = "$unlockedPackStickers/$totalPackStickers",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+                                color = MoeNavy,
+                            )
+                        }
+                    }
+                }
             }
         }
 
         items(MoeLearningExtrasEngine.wordPacks, key = { it.id }) { pack ->
             val isInstalled = pack.id in installedPackIds
+            val packSticker = remember(pack.id) { MoeStickersCatalog.stickerForPack(pack.id) }
+            val isCompleted = pack.id in completedPackIds || packSticker.id in unlockedStickerIds
             Surface(
                 color = if (isInstalled) MoeMatchMint.copy(alpha = 0.22f) else MoeLavenderChip,
                 border = if (isInstalled) BorderStroke(1.5.dp, MoeProgressGreen) else BorderStroke(1.dp, MoeBorderSubtle),
@@ -477,15 +531,19 @@ fun WordPacksScreen(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MoeInkMuted,
                             )
+                            if (isCompleted) {
+                                Text(
+                                    text = stringResource(R.string.sticker_pack_badge_done),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = MoeProgressGreen,
+                                )
+                            }
                         }
-                        if (isInstalled) {
-                            Icon(
-                                imageVector = Icons.Rounded.OfflinePin,
-                                contentDescription = stringResource(R.string.packs_installed_badge),
-                                tint = MoeProgressGreen,
-                                modifier = Modifier.size(24.dp),
-                            )
-                        }
+                        DieCutStickerBadge(
+                            sticker = packSticker,
+                            unlocked = isCompleted,
+                            sizeDp = 50.dp,
+                        )
                     }
 
                     Text(
@@ -503,7 +561,6 @@ fun WordPacksScreen(
                                 onClick = {
                                     audio.playEffect(SoundEffectType.SPARKLE_SUCCESS)
                                     onToggleInstallPack(pack.id)
-                                    audio.speakPrompt("${pack.title} saved offline!")
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = MoeNavy),
                                 shape = RoundedCornerShape(12.dp),
@@ -554,18 +611,26 @@ fun WordPacksScreen(
 @Composable
 private fun PackFlashcardsViewer(
     pack: OfflineWordPack,
+    isStickerAlreadyUnlocked: Boolean,
     onBack: () -> Unit,
     onAwardStar: () -> Unit,
+    onCompletePack: () -> Unit,
+    onOpenStickerBook: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val audio = LocalMoeAudio.current
     var cardIndex by rememberSaveable(pack.id) { mutableIntStateOf(0) }
-    var practicedIndices by remember(pack.id) { mutableStateOf<Set<Int>>(emptySet()) }
+    var practicedIndices by remember(pack.id) { mutableStateOf(setOf(0)) }
+    var showStickerDialog by remember(pack.id) { mutableStateOf(false) }
+    var wasNewlyUnlocked by remember(pack.id) { mutableStateOf(false) }
     val card = pack.cards[cardIndex % pack.cards.size]
+    val isLastCard = cardIndex >= pack.cards.lastIndex
+    val packSticker = remember(pack.id) { MoeStickersCatalog.stickerForPack(pack.id) }
 
     Column(
         modifier = modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -587,12 +652,27 @@ private fun PackFlashcardsViewer(
                     color = MoeInkDark,
                 )
                 Text(
-                    text = "Card ${cardIndex + 1} of ${pack.cards.size}",
+                    text = stringResource(
+                        R.string.pack_cards_progress,
+                        cardIndex + 1,
+                        pack.cards.size,
+                        practicedIndices.size,
+                    ),
                     style = MaterialTheme.typography.labelMedium,
                     color = MoeInkMuted,
                 )
             }
         }
+
+        LinearProgressIndicator(
+            progress = { practicedIndices.size.toFloat() / pack.cards.size.coerceAtLeast(1).toFloat() },
+            color = MoeProgressGreen,
+            trackColor = MoeProgressTrack,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(8.dp)
+                .clip(RoundedCornerShape(50)),
+        )
 
         Surface(
             color = MoeLavenderChip,
@@ -702,19 +782,59 @@ private fun PackFlashcardsViewer(
                     }
                     Button(
                         onClick = {
-                            audio.playEffect(SoundEffectType.PAGE_SWISH)
-                            cardIndex = (cardIndex + 1) % pack.cards.size
+                            if (!isLastCard) {
+                                audio.playEffect(SoundEffectType.PAGE_SWISH)
+                                val nextIndex = cardIndex + 1
+                                cardIndex = nextIndex
+                                practicedIndices = practicedIndices + nextIndex
+                            } else {
+                                practicedIndices = practicedIndices + cardIndex
+                                wasNewlyUnlocked = !isStickerAlreadyUnlocked
+                                if (!isStickerAlreadyUnlocked) {
+                                    onAwardStar()
+                                }
+                                onCompletePack()
+                                audio.playCelebration("Hooray! You finished ${pack.title}!")
+                                showStickerDialog = true
+                            }
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = MoeAmberAccent),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (isLastCard) MoeProgressGreen else MoeAmberAccent,
+                        ),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .heightIn(min = 48.dp)
-                            .testTag("pack_card_next_btn"),
+                            .testTag(if (isLastCard) "pack_finish_btn" else "pack_card_next_btn"),
                     ) {
-                        Text(stringResource(R.string.action_next), color = Color.White, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = stringResource(if (isLastCard) R.string.pack_finish_btn else R.string.action_next),
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                        )
                     }
                 }
             }
         }
+    }
+
+    if (showStickerDialog) {
+        StickerUnlockCelebrationDialog(
+            sticker = packSticker,
+            isNewlyUnlocked = wasNewlyUnlocked,
+            headlineTitle = stringResource(R.string.sticker_unlock_pack_title),
+            subtitleText = stringResource(R.string.sticker_unlock_pack_sub, pack.title),
+            confirmLabel = stringResource(R.string.sticker_pack_complete_btn),
+            onConfirm = {
+                showStickerDialog = false
+                onBack()
+            },
+            onDismiss = {
+                showStickerDialog = false
+            },
+            onOpenStickerBook = {
+                showStickerDialog = false
+                onOpenStickerBook()
+            },
+        )
     }
 }

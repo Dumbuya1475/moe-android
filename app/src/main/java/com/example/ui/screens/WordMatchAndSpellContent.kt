@@ -188,7 +188,6 @@ fun WordMatchAndSpellScreen(
                     onClick = {
                         audio.playEffect(SoundEffectType.TAP_POP)
                         selectedTier = tier
-                        audio.speakPrompt("Tailored for ${tier.title}")
                     },
                     color = if (isSelected) MoeNavy else MoeLavenderChip,
                     shape = RoundedCornerShape(50),
@@ -223,7 +222,6 @@ fun WordMatchAndSpellScreen(
                     selected = currentMode == WordGameMode.WORD_MATCH,
                     onClick = {
                         audio.playEffect(SoundEffectType.TAP_POP)
-                        audio.speakPrompt("Word Match! Pair English and Krio words!")
                         scope.launch { pagerState.animateScrollToPage(WordGameMode.WORD_MATCH.ordinal) }
                     },
                     testTag = "game_pill_word_match",
@@ -235,7 +233,6 @@ fun WordMatchAndSpellScreen(
                     selected = currentMode == WordGameMode.SPELLING_SPRINT,
                     onClick = {
                         audio.playEffect(SoundEffectType.TAP_POP)
-                        audio.speakPrompt("Spelling Sprint! Pick the missing letter!")
                         scope.launch { pagerState.animateScrollToPage(WordGameMode.SPELLING_SPRINT.ordinal) }
                     },
                     testTag = "game_pill_spelling_sprint",
@@ -247,7 +244,6 @@ fun WordMatchAndSpellScreen(
                     selected = currentMode == WordGameMode.KRIO_QUIZ,
                     onClick = {
                         audio.playEffect(SoundEffectType.TAP_POP)
-                        audio.speakPrompt("Krio Quiz! What does this word mean?")
                         scope.launch { pagerState.animateScrollToPage(WordGameMode.KRIO_QUIZ.ordinal) }
                     },
                     testTag = "game_pill_krio_quiz",
@@ -406,7 +402,6 @@ private fun WordMatchBoard(
                                 .height(72.dp)
                                 .clickable(role = Role.Button) {
                                     audio.playEffect(SoundEffectType.SPARKLE_SUCCESS)
-                                    audio.speakPrompt("Tap a picture word on the left, then match its Krio friend on the right!")
                                 },
                         ) {
                             Image(
@@ -469,7 +464,6 @@ private fun WordMatchBoard(
                         onClick = {
                             audio.playEffect(SoundEffectType.BOOK_OPEN)
                             roundKey++
-                            audio.speakPrompt("Here is a fresh random word mix!")
                         },
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier
@@ -573,7 +567,7 @@ private fun WordMatchBoard(
                             if (englishItem.id !in matchedIds && wrongPair == null) {
                                 selectedEnglishId = englishItem.id
                                 audio.playEffect(SoundEffectType.TAP_POP)
-                                audio.speakPrompt(englishItem.english)
+                                audio.speakExplicitWord(englishItem.english, "wm_${englishItem.id}")
                             }
                         },
                         testTag = "match_en_${englishItem.id}",
@@ -604,7 +598,6 @@ private fun WordMatchBoard(
                                 }
                             } else if (krioItem.id !in matchedIds) {
                                 audio.playEffect(SoundEffectType.TAP_POP)
-                                audio.speakPrompt("Pick an English word on the left first!")
                             }
                         },
                         testTag = "match_krio_${krioItem.id}",
@@ -1020,7 +1013,7 @@ private fun SpellingSprintBoard(
                             onClick = {
                                 pictureTapKey++
                                 audio.playEffect(SoundEffectType.SPARKLE_SUCCESS)
-                                audio.speakPrompt("${current.clue} Spell ${current.fullWord}!")
+                                audio.speakExplicitWord(current.fullWord, "spell_pic_${current.id}")
                             },
                             color = Color.White,
                             shape = CircleShape,
@@ -1139,7 +1132,6 @@ private fun SpellingSprintBoard(
                                     audio.playEffect(SoundEffectType.BOOK_OPEN)
                                     roundSeed++
                                     challengeIdx = 0
-                                    audio.speakPrompt("Shuffled new spelling words!")
                                 },
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier
@@ -1300,7 +1292,7 @@ private fun KrioQuizBoard(
                             Surface(
                                 onClick = {
                                     audio.playEffect(SoundEffectType.TAP_POP)
-                                    audio.speakPrompt(question.promptWord)
+                                    audio.speakExplicitWord(question.promptWord, "krio_pic_${question.id}")
                                 },
                                 color = Color.White,
                                 shape = CircleShape,
@@ -1422,7 +1414,7 @@ private fun KrioQuizBoard(
                     OutlinedButton(
                         onClick = {
                             audio.playEffect(SoundEffectType.TAP_POP)
-                            audio.speakPrompt(question.promptWord)
+                            audio.speakExplicitWord(question.promptWord, "krio_btn_${question.id}")
                         },
                         enabled = audio.ttsReady,
                         shape = RoundedCornerShape(12.dp),
@@ -1459,7 +1451,6 @@ private fun KrioQuizBoard(
                             audio.playEffect(SoundEffectType.BOOK_OPEN)
                             roundSeed++
                             questionIdx = 0
-                            audio.speakPrompt("New random Krio quiz!")
                         },
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier

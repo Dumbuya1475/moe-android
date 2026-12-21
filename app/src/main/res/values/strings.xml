@@ -395,4 +395,26 @@
     <string name="stat_streak_label">Day streak</string>
     <string name="stat_known_words_label">Known words</string>
     <string name="stat_tricky_words_label">Tricky words</string>
+
+    <!-- Celebratory Confetti & Unlockable Stickers -->
+    <string name="sticker_book_title">My Sticker Book</string>
+    <string name="sticker_book_title_for_child">%1$s\u2019s Sticker Book</string>
+    <string name="sticker_book_progress">%1$d of %2$d stickers unlocked offline</string>
+    <string name="sticker_new_badge">NEW STICKER UNLOCKED!</string>
+    <string name="sticker_earned_badge">STICKER COLLECTED!</string>
+    <string name="sticker_section_stories">Storybook Stickers</string>
+    <string name="sticker_section_packs">Phonics &amp; Krio Stickers</string>
+    <string name="sticker_locked_label">Locked</string>
+    <string name="sticker_locked_cd">Sticker locked</string>
+    <string name="sticker_how_to_unlock">Unlock by: %1$s</string>
+    <string name="sticker_view_book_btn">Open Sticker Book</string>
+    <string name="sticker_unlock_pack_title">Phonics Pack Complete!</string>
+    <string name="sticker_unlock_pack_sub">You practiced every card in %1$s offline! +1 Star earned.</string>
+    <string name="sticker_unlock_story_sub">You finished %1$s and earned a sticker! Tap stars to rate it.</string>
+    <string name="sticker_pack_complete_btn">Keep Practicing</string>
+    <string name="sticker_pack_badge_done">Sticker Earned</string>
+    <string name="sticker_tile_title">Sticker Book</string>
+    <string name="sticker_tile_sub">%1$d/%2$d Unlocked</string>
+    <string name="pack_finish_btn">Finish Pack</string>
+    <string name="pack_cards_progress">Card %1$d of %2$d \u00b7 %3$d/%2$d practiced</string>
 </resources>

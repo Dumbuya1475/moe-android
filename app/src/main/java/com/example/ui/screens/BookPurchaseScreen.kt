@@ -459,7 +459,6 @@ fun BookPurchaseScreen(
                                     Button(
                                         onClick = {
                                             audio.playEffect(SoundEffectType.BOOK_OPEN)
-                                            audio.speakPrompt("Opening ${story.title}!")
                                             onPreviewOrReadBook(story)
                                         },
                                         colors = ButtonDefaults.buttonColors(containerColor = MoeAmberAccent),
@@ -546,9 +545,6 @@ fun BookPurchaseScreen(
                                         onClick = {
                                             audio.playEffect(
                                                 if (!isInBag) SoundEffectType.SPARKLE_SUCCESS else SoundEffectType.TAP_POP,
-                                            )
-                                            audio.speakPrompt(
-                                                if (!isInBag) "Added ${story.title} to bag!" else "Removed from bag.",
                                             )
                                             onToggleCartItem(story.id)
                                         },
@@ -807,7 +803,6 @@ fun BookPurchaseScreen(
                                             audio.playEffect(
                                                 if (star >= 4) SoundEffectType.SPARKLE_SUCCESS else SoundEffectType.TAP_POP,
                                             )
-                                            audio.speakPrompt("$star stars!")
                                         },
                                         modifier = Modifier.testTag("rate_star_$star"),
                                     ) {

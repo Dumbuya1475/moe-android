@@ -61,6 +61,9 @@ data class ChildProgress(
     val lastActiveDayKey: String = "",
     val streakDays: Int = 0,
     val activeDaysHistory: Set<String> = emptySet(),
+    val completedStoryIds: Set<String> = emptySet(),
+    val completedWordPackIds: Set<String> = emptySet(),
+    val unlockedStickerIds: Set<String> = emptySet(),
 )
 
 data class MoeUserSession(
@@ -74,7 +77,7 @@ data class MoeUserSession(
     val recentlyViewedStoryIds: List<String> = emptyList(),
     val bookmarkedStoryIds: Set<String> = emptySet(),
     val soundEffectsEnabled: Boolean = true,
-    val voicePromptsEnabled: Boolean = true,
+    val voicePromptsEnabled: Boolean = false,
     val purchasedStoryIds: Set<String> = DEFAULT_FREE_STARTER_IDS,
     val cartStoryIds: Set<String> = emptySet(),
     val downloadedStoryIds: Set<String> = emptySet(),
@@ -138,7 +141,7 @@ class MoePreferencesRepository(private val context: Context) {
         val RECENT_STORIES_JSON = stringPreferencesKey("recent_stories_json")
         val BOOKMARKS = stringSetPreferencesKey("bookmarked_story_ids")
         val SOUND_EFFECTS_ENABLED = booleanPreferencesKey("sound_effects_enabled")
-        val VOICE_PROMPTS_ENABLED = booleanPreferencesKey("voice_prompts_enabled")
+        val VOICE_PROMPTS_ENABLED = booleanPreferencesKey("voice_prompts_enabled_v2")
         val PURCHASED_STORY_IDS = stringSetPreferencesKey("purchased_story_ids")
         val CART_STORY_IDS = stringSetPreferencesKey("cart_story_ids")
         val DOWNLOADED_STORY_IDS = stringSetPreferencesKey("downloaded_story_ids")
@@ -171,7 +174,7 @@ class MoePreferencesRepository(private val context: Context) {
                 recentlyViewedStoryIds = decodeStringList(prefs[Keys.RECENT_STORIES_JSON]),
                 bookmarkedStoryIds = prefs[Keys.BOOKMARKS] ?: emptySet(),
                 soundEffectsEnabled = prefs[Keys.SOUND_EFFECTS_ENABLED] ?: true,
-                voicePromptsEnabled = prefs[Keys.VOICE_PROMPTS_ENABLED] ?: true,
+                voicePromptsEnabled = prefs[Keys.VOICE_PROMPTS_ENABLED] ?: false,
                 purchasedStoryIds = (prefs[Keys.PURCHASED_STORY_IDS] ?: emptySet()) + MoeUserSession.DEFAULT_FREE_STARTER_IDS,
                 cartStoryIds = prefs[Keys.CART_STORY_IDS] ?: emptySet(),
                 downloadedStoryIds = prefs[Keys.DOWNLOADED_STORY_IDS] ?: emptySet(),
@@ -308,6 +311,60 @@ class MoePreferencesRepository(private val context: Context) {
                 )
             }
         }
+    }
+
+    suspend fun markStoryCompleted(storyId: String): Boolean {
+        var unlockedNewSticker = false
+        val stickerId = MoeStickersCatalog.stickerForStory(storyId).id
+        context.moeDataStore.edit { prefs ->
+            val childId = resolveTargetChildId(prefs)
+            val today = todayDayKey()
+            val yesterday = yesterdayDayKey()
+            editChildProgress(prefs, childId) { prog ->
+                val isNew = stickerId !in prog.unlockedStickerIds
+                if (isNew) unlockedNewSticker = true
+                val nextStreak = when (prog.lastActiveDayKey) {
+                    today -> prog.streakDays.coerceAtLeast(1)
+                    yesterday -> prog.streakDays + 1
+                    else -> 1
+                }
+                prog.copy(
+                    completedStoryIds = prog.completedStoryIds + storyId,
+                    unlockedStickerIds = prog.unlockedStickerIds + stickerId,
+                    lastActiveDayKey = today,
+                    streakDays = nextStreak,
+                    activeDaysHistory = (prog.activeDaysHistory + today).sorted().takeLast(30).toSet(),
+                )
+            }
+        }
+        return unlockedNewSticker
+    }
+
+    suspend fun markWordPackCompleted(packId: String): Boolean {
+        var unlockedNewSticker = false
+        val stickerId = MoeStickersCatalog.stickerForPack(packId).id
+        context.moeDataStore.edit { prefs ->
+            val childId = resolveTargetChildId(prefs)
+            val today = todayDayKey()
+            val yesterday = yesterdayDayKey()
+            editChildProgress(prefs, childId) { prog ->
+                val isNew = stickerId !in prog.unlockedStickerIds
+                if (isNew) unlockedNewSticker = true
+                val nextStreak = when (prog.lastActiveDayKey) {
+                    today -> prog.streakDays.coerceAtLeast(1)
+                    yesterday -> prog.streakDays + 1
+                    else -> 1
+                }
+                prog.copy(
+                    completedWordPackIds = prog.completedWordPackIds + packId,
+                    unlockedStickerIds = prog.unlockedStickerIds + stickerId,
+                    lastActiveDayKey = today,
+                    streakDays = nextStreak,
+                    activeDaysHistory = (prog.activeDaysHistory + today).sorted().takeLast(30).toSet(),
+                )
+            }
+        }
+        return unlockedNewSticker
     }
 
     suspend fun recordMathAnswer(correct: Boolean) {
@@ -1032,6 +1089,9 @@ class MoePreferencesRepository(private val context: Context) {
                             lastActiveDayKey = obj.optString("lastActiveDayKey", ""),
                             streakDays = obj.optInt("streakDays", 0),
                             activeDaysHistory = decodeStringList(obj.optString("activeDaysJson")).toSet(),
+                            completedStoryIds = decodeStringList(obj.optString("completedStoriesJson")).toSet(),
+                            completedWordPackIds = decodeStringList(obj.optString("completedPacksJson")).toSet(),
+                            unlockedStickerIds = decodeStringList(obj.optString("unlockedStickersJson")).toSet(),
                         ),
                     )
                 }
@@ -1062,6 +1122,9 @@ class MoePreferencesRepository(private val context: Context) {
                     put("lastActiveDayKey", p.lastActiveDayKey)
                     put("streakDays", p.streakDays)
                     put("activeDaysJson", encodeStringList(p.activeDaysHistory.toList()))
+                    put("completedStoriesJson", encodeStringList(p.completedStoryIds.toList()))
+                    put("completedPacksJson", encodeStringList(p.completedWordPackIds.toList()))
+                    put("unlockedStickersJson", encodeStringList(p.unlockedStickerIds.toList()))
                 },
             )
         }

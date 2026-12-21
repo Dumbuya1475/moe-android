@@ -87,13 +87,8 @@ fun OnboardingScreen(
         snapshotFlow { pagerState.settledPage }
             .distinctUntilChanged()
             .drop(1)
-            .collect { settled ->
+            .collect { _ ->
                 audio.playEffect(SoundEffectType.PAGE_SWISH)
-                if (settled == 1) {
-                    audio.speakPrompt("Welcome! Fun stories and audiobooks await!")
-                } else {
-                    audio.speakPrompt("Read, listen, and enjoy!")
-                }
             }
     }
 

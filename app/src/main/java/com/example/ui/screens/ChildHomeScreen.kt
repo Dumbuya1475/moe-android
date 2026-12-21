@@ -76,6 +76,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -99,18 +100,22 @@ import com.example.audio.LocalMoeAudio
 import com.example.audio.SoundEffectType
 import com.example.data.BuddyMessage
 import com.example.data.MoeLearningExtrasEngine
+import com.example.data.MoeStickersCatalog
 import com.example.data.MoeStory
 import com.example.data.MoeUserSession
 import com.example.ui.ChildTab
 import com.example.ui.components.AnimatedStarCounterPill
 import com.example.ui.components.BedtimeLockScreen
+import com.example.ui.components.DieCutStickerBadge
 import com.example.ui.components.InteractiveWordPicture
 import com.example.ui.components.SparkleBurstOverlay
+import com.example.ui.components.StickerBookSheet
 import kotlinx.coroutines.delay
 import com.example.ui.theme.MoeAmberAccent
 import com.example.ui.theme.MoeBorderSubtle
 import com.example.ui.theme.MoeBottomBarBg
 import com.example.ui.theme.MoeDividerBlue
+import com.example.ui.theme.MoeGoldSoft
 import com.example.ui.theme.MoeInkDark
 import com.example.ui.theme.MoeInkMuted
 import com.example.ui.theme.MoeLavenderChip
@@ -156,6 +161,7 @@ fun ChildShellScreen(
     onRecordMathAnswer: (Boolean) -> Unit = {},
     onRecordDetectiveAnswer: (Boolean) -> Unit = {},
     onToggleInstallWordPack: (String) -> Unit = {},
+    onCompleteWordPack: (String) -> Unit = {},
     onAddLearningMinute: () -> Unit = {},
     onRequestBedtimeUnlock: () -> Unit = {},
     onGrantExtraMinutes: () -> Unit = {},
@@ -171,6 +177,7 @@ fun ChildShellScreen(
     val soundEnabled = session.soundEffectsEnabled || session.voicePromptsEnabled
     val activeChild = session.activeChild
     val activeProgress = session.activeProgress
+    var isStickerBookOpen by remember { mutableStateOf(false) }
     val goalTotal = (activeChild?.dailyMinutesGoal ?: 25) + activeProgress.dailyBonusMinutes
     val isGoalReached = activeChild != null &&
         activeChild.bedtimeLockEnabled &&
@@ -272,9 +279,7 @@ fun ChildShellScreen(
                                 onToggleSensoryAudio()
                                 if (!soundEnabled) {
                                     audio.soundEffectsEnabled = true
-                                    audio.voicePromptsEnabled = true
                                     audio.playEffect(SoundEffectType.SPARKLE_SUCCESS)
-                                    audio.speakPrompt("Sounds on!")
                                 }
                             },
                             modifier = Modifier.testTag("child_sound_toggle_button"),
@@ -326,13 +331,6 @@ fun ChildShellScreen(
                         selected = childTab == tab,
                         onClick = {
                             audio.playEffect(SoundEffectType.TAP_POP)
-                            val tabPrompt = when (tab) {
-                                ChildTab.HOME -> "Home sweet home!"
-                                ChildTab.LIBRARY -> "Let's open the Storybook Library!"
-                                ChildTab.GAMES -> "Time for Word Games!"
-                                ChildTab.MITICHA -> "Hi friend! Ask MiTicha anything!"
-                            }
-                            audio.speakPrompt(tabPrompt)
                             onSelectChildTab(tab, false)
                         },
                         icon = { Icon(imageVector = icon, contentDescription = stringResource(labelRes)) },
@@ -371,38 +369,35 @@ fun ChildShellScreen(
                     allStories = allStories,
                     onOpenLibrary = {
                         audio.playEffect(SoundEffectType.TAP_POP)
-                        audio.speakPrompt("Let's explore the Storybook Library!")
                         onSelectChildTab(ChildTab.LIBRARY, false)
                     },
                     onOpenWordGames = {
                         audio.playEffect(SoundEffectType.TAP_POP)
-                        audio.speakPrompt("Let's play Word Match and Spell!")
                         onOpenGamesDestination(ChildGamesDestination.WORD_GAMES)
                     },
                     onOpenMediaDetective = {
                         audio.playEffect(SoundEffectType.TAP_POP)
-                        audio.speakPrompt("Media Detective ready for safety clues!")
                         onOpenGamesDestination(ChildGamesDestination.MEDIA_DETECTIVE)
                     },
                     onOpenMathSprint = {
                         audio.playEffect(SoundEffectType.TAP_POP)
-                        audio.speakPrompt("Let's solve Salone story math puzzles!")
                         onOpenGamesDestination(ChildGamesDestination.MATH_SPRINT)
                     },
                     onOpenWordPacks = {
                         audio.playEffect(SoundEffectType.TAP_POP)
-                        audio.speakPrompt("Open offline phonics and Krio word packs!")
                         onOpenGamesDestination(ChildGamesDestination.WORD_PACKS)
                     },
                     onOpenMiTicha = {
                         audio.playEffect(SoundEffectType.TAP_POP)
-                        audio.speakPrompt("Hi there! I'm MiTicha!")
                         onSelectChildTab(ChildTab.MITICHA, false)
                     },
                     onOpenReading = { story ->
                         audio.playEffect(SoundEffectType.BOOK_OPEN)
-                        audio.speakPrompt("Yay! Let's read ${story.title}!")
                         onOpenReading(story, false)
+                    },
+                    onOpenStickerBook = {
+                        audio.playEffect(SoundEffectType.SPARKLE_SUCCESS)
+                        isStickerBookOpen = true
                     },
                     modifier = contentModifier,
                 )
@@ -434,7 +429,11 @@ fun ChildShellScreen(
                     )
                     ChildGamesDestination.WORD_PACKS -> WordPacksScreen(
                         installedPackIds = session.installedWordPackIds,
+                        completedPackIds = activeProgress.completedWordPackIds,
+                        unlockedStickerIds = activeProgress.unlockedStickerIds,
                         onToggleInstallPack = onToggleInstallWordPack,
+                        onCompletePack = onCompleteWordPack,
+                        onOpenStickerBook = { isStickerBookOpen = true },
                         onAwardStar = onAwardGameStar,
                         modifier = contentModifier,
                     )
@@ -516,6 +515,21 @@ fun ChildShellScreen(
                         .testTag("menu_word_packs"),
                 )
                 ListItem(
+                    headlineContent = {
+                        Text(
+                            "${stringResource(R.string.sticker_book_title)} (${activeProgress.unlockedStickerIds.size}/${MoeStickersCatalog.allStickers.size})",
+                        )
+                    },
+                    leadingContent = { Icon(Icons.Rounded.AutoAwesome, contentDescription = null) },
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable {
+                            onCloseMenu()
+                            isStickerBookOpen = true
+                        }
+                        .testTag("menu_sticker_book"),
+                )
+                ListItem(
                     headlineContent = { Text(stringResource(R.string.action_switch_to_parent)) },
                     leadingContent = { Icon(Icons.Rounded.SupervisorAccount, contentDescription = null) },
                     modifier = Modifier
@@ -534,6 +548,14 @@ fun ChildShellScreen(
             }
         }
     }
+
+    if (isStickerBookOpen) {
+        StickerBookSheet(
+            unlockedStickerIds = activeProgress.unlockedStickerIds,
+            childName = activeChild?.firstName,
+            onDismiss = { isStickerBookOpen = false },
+        )
+    }
 }
 
 @Composable
@@ -547,6 +569,7 @@ private fun ChildHomeContent(
     onOpenWordPacks: () -> Unit,
     onOpenMiTicha: () -> Unit,
     onOpenReading: (MoeStory) -> Unit,
+    onOpenStickerBook: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val audio = LocalMoeAudio.current
@@ -603,8 +626,6 @@ private fun ChildHomeContent(
                     .clickable(role = Role.Button) {
                         heroBurstKey++
                         audio.playEffect(SoundEffectType.SPARKLE_SUCCESS)
-                        val name = activeChild?.firstName ?: "explorer"
-                        audio.speakPrompt("Welcome back $name! You have ${activeProgress.gameStars} stars!")
                     }
                     .testTag("child_welcome_hero_card"),
             ) {
@@ -769,6 +790,67 @@ private fun ChildHomeContent(
                                     )
                                 }
                             }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Visual Sticker Book Preview Card
+        item {
+            val allStickers = MoeStickersCatalog.allStickers
+            val unlockedIds = activeProgress.unlockedStickerIds
+            val unlockedCount = allStickers.count { it.id in unlockedIds }
+            val previewStickers = remember(unlockedIds) {
+                val unlockedFirst = allStickers.filter { it.id in unlockedIds }
+                val lockedNext = allStickers.filterNot { it.id in unlockedIds }
+                (unlockedFirst + lockedNext).take(3)
+            }
+            Surface(
+                onClick = onOpenStickerBook,
+                color = MoeGoldSoft,
+                border = BorderStroke(1.2.dp, MoeAmberAccent.copy(alpha = 0.65f)),
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .testTag("child_home_sticker_book_card"),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.sticker_tile_title),
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                            ),
+                            color = MoeNavy,
+                        )
+                        Text(
+                            text = stringResource(R.string.sticker_tile_sub, unlockedCount, allStickers.size),
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = MoeAmberAccent,
+                        )
+                    }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy((-8).dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        previewStickers.forEach { sticker ->
+                            DieCutStickerBadge(
+                                sticker = sticker,
+                                unlocked = sticker.id in unlockedIds,
+                                sizeDp = 48.dp,
+                            )
                         }
                     }
                 }

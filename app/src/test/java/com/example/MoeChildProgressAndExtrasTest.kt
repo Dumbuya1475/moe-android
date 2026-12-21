@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
@@ -224,5 +225,50 @@ class MoeChildProgressAndExtrasTest {
         composeTestRule.onNodeWithTag("pack_open_pack_krio_greetings").performClick()
         waitForTag("pack_flashcard_surface")
         composeTestRule.onNodeWithTag("pack_flashcard_surface").assertIsDisplayed()
+
+        // Step through the 5 flashcards in Krio Greetings pack to trigger confetti + sticker unlock
+        repeat(4) {
+            waitForTag("pack_card_next_btn")
+            composeTestRule.onNodeWithTag("pack_card_next_btn").performScrollTo().performClick()
+            composeTestRule.waitForIdle()
+        }
+        waitForTag("pack_finish_btn")
+        composeTestRule.onNodeWithTag("pack_finish_btn").performScrollTo().performClick()
+        waitForTag("sticker_unlock_dialog")
+        composeTestRule.onNodeWithTag("sticker_unlock_title").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("sticker_unlock_view_book_button").performScrollTo().performClick()
+        waitForTag("sticker_book_grid")
+        composeTestRule.onNodeWithTag("sticker_book_grid").assertIsDisplayed()
+    }
+
+    @Test
+    fun `stickers persist per child offline for completed stories and phonics packs`() = runBlocking {
+        val repo = MoePreferencesRepository(ApplicationProvider.getApplicationContext())
+        repo.addChildProfile(name = "Fatmata Koroma", age = 7, classLevel = 2, pickedPhotoUri = null)
+        repo.addChildProfile(name = "Ibrahim Conteh", age = 9, classLevel = 4, pickedPhotoUri = null)
+
+        val children = repo.sessionFlow.first().children
+        val fatmata = children[0]
+        val ibrahim = children[1]
+
+        repo.setActiveChild(fatmata.id)
+        val storyNewFirst = repo.markStoryCompleted("story_ola_and_ball")
+        val storyNewSecond = repo.markStoryCompleted("story_ola_and_ball")
+        val packNewFirst = repo.markWordPackCompleted("pack_krio_greetings")
+        assertTrue(storyNewFirst)
+        assertFalse(storyNewSecond)
+        assertTrue(packNewFirst)
+
+        val session = repo.sessionFlow.first()
+        val pF = session.progressForChild(fatmata.id)
+        val pI = session.progressForChild(ibrahim.id)
+
+        assertEquals(setOf("story_ola_and_ball"), pF.completedStoryIds)
+        assertEquals(setOf("pack_krio_greetings"), pF.completedWordPackIds)
+        assertEquals(
+            setOf("sticker_story_ola_and_ball", "sticker_pack_krio_greetings"),
+            pF.unlockedStickerIds,
+        )
+        assertTrue(pI.unlockedStickerIds.isEmpty())
     }
 }
