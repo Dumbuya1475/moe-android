@@ -9,6 +9,9 @@ import com.example.R
 import com.example.data.BookOrderReceipt
 import com.example.data.BuddyMessage
 import com.example.data.ChildProfile
+import com.example.data.CustomStory
+import com.example.data.CustomWordList
+import com.example.data.FirestoreSyncRepository
 import com.example.data.MiTichaBuddyRepository
 import com.example.data.MoePreferencesRepository
 import com.example.data.MoeStory
@@ -16,6 +19,7 @@ import com.example.data.MoeStoryCatalog
 import com.example.data.MoeUserSession
 import com.example.data.SampleMiTichaBuddyRepository
 import com.example.data.VoucherRedeemResult
+import kotlinx.coroutines.CancellationException
 import com.example.ui.components.PinGateMode
 import com.example.ui.screens.ChildGamesDestination
 import com.example.ui.screens.WordGameMode
@@ -98,12 +102,18 @@ data class MoeUiState(
     val pinGateAction: PinGateAction = PinGateAction.EXIT_TO_PARENT,
     val isBedtimePreviewForced: Boolean = false,
     val bedtimeParentUnlocked: Boolean = false,
+    val isBuddyThinking: Boolean = false,
+    val isContentStudioOpen: Boolean = false,
+    val signedInEmail: String? = null,
+    val signedInName: String? = null,
+    val isCloudSyncing: Boolean = false,
+    val cloudSyncMessage: String? = null,
     val buddyMessages: List<BuddyMessage> = listOf(
         BuddyMessage(
             id = "welcome_buddy",
             fromBuddy = true,
             text = "Hi! I'm MiTicha, your learning pal. Ask me about Krio words, stories, online safety, or math puzzles!",
-            isSampleNotice = true,
+            isSampleNotice = false,
         ),
     ),
 )
@@ -141,12 +151,18 @@ private data class ParentUiControls(
     val pinGateAction: PinGateAction = PinGateAction.EXIT_TO_PARENT,
     val isBedtimePreviewForced: Boolean = false,
     val bedtimeParentUnlocked: Boolean = false,
+    val isBuddyThinking: Boolean = false,
+    val isContentStudioOpen: Boolean = false,
+    val signedInEmail: String? = null,
+    val signedInName: String? = null,
+    val isCloudSyncing: Boolean = false,
+    val cloudSyncMessage: String? = null,
     val buddyMessages: List<BuddyMessage> = listOf(
         BuddyMessage(
             id = "welcome_buddy",
             fromBuddy = true,
             text = "Hi! I'm MiTicha, your learning pal. Ask me about Krio words, stories, online safety, or math puzzles!",
-            isSampleNotice = true,
+            isSampleNotice = false,
         ),
     ),
 )
@@ -154,9 +170,15 @@ private data class ParentUiControls(
 class MoeViewModel(
     private val repository: MoePreferencesRepository,
     private val buddyRepository: MiTichaBuddyRepository = SampleMiTichaBuddyRepository(),
+    private val syncRepository: FirestoreSyncRepository? = null,
 ) : ViewModel() {
 
-    private val controls = MutableStateFlow(ParentUiControls())
+    private val controls = MutableStateFlow(
+        ParentUiControls(
+            signedInEmail = syncRepository?.currentUserEmail,
+            signedInName = syncRepository?.currentUserDisplayName,
+        ),
+    )
 
     val uiState: StateFlow<MoeUiState> = combine(
         repository.sessionFlow,
@@ -168,7 +190,8 @@ class MoeViewModel(
             session.activeChildId != null -> AppScreen.ChildShell
             else -> AppScreen.ParentHome
         }
-        val storyMap = MoeStoryCatalog.stories.associateBy { it.id }
+        val combinedStories = session.customStories.map { it.toMoeStory() } + MoeStoryCatalog.stories
+        val storyMap = combinedStories.associateBy { it.id }
         val recentStories = session.recentlyViewedStoryIds.mapNotNull { storyMap[it] }
 
         MoeUiState(
@@ -177,7 +200,7 @@ class MoeViewModel(
             childTab = ctrl.childTab,
             bookStoreSegment = ctrl.bookStoreSegment,
             session = session,
-            allStories = MoeStoryCatalog.stories,
+            allStories = combinedStories,
             recentlyViewedStories = recentStories,
             activeStory = ctrl.activeStory,
             activeStorySampleOnly = ctrl.activeStorySampleOnly,
@@ -207,6 +230,12 @@ class MoeViewModel(
             pinGateAction = ctrl.pinGateAction,
             isBedtimePreviewForced = ctrl.isBedtimePreviewForced,
             bedtimeParentUnlocked = ctrl.bedtimeParentUnlocked,
+            isBuddyThinking = ctrl.isBuddyThinking,
+            isContentStudioOpen = ctrl.isContentStudioOpen,
+            signedInEmail = ctrl.signedInEmail,
+            signedInName = ctrl.signedInName,
+            isCloudSyncing = ctrl.isCloudSyncing,
+            cloudSyncMessage = ctrl.cloudSyncMessage,
             buddyMessages = ctrl.buddyMessages,
         )
     }.stateIn(
@@ -521,22 +550,176 @@ class MoeViewModel(
 
     fun askMiTicha(question: String) {
         val trimmed = question.trim()
-        if (trimmed.isEmpty()) return
+        if (trimmed.isEmpty() || controls.value.isBuddyThinking) return
+        val now = System.currentTimeMillis()
         val userMsg = BuddyMessage(
-            id = "u_${System.currentTimeMillis()}",
+            id = "u_$now",
             fromBuddy = false,
             text = trimmed,
         )
-        controls.update { it.copy(buddyMessages = it.buddyMessages + userMsg) }
-        viewModelScope.launch {
-            val reply = buddyRepository.replyTo(trimmed)
-            val buddyMsg = BuddyMessage(
-                id = "b_${System.currentTimeMillis()}",
-                fromBuddy = true,
-                text = reply,
-                isSampleNotice = true,
+        val buddyId = "b_${now + 1}"
+        val placeholder = BuddyMessage(
+            id = buddyId,
+            fromBuddy = true,
+            text = "",
+            isSampleNotice = false,
+        )
+        val activeChild = uiState.value.session.activeChild
+        controls.update {
+            it.copy(
+                isBuddyThinking = true,
+                buddyMessages = it.buddyMessages + userMsg + placeholder,
             )
-            controls.update { it.copy(buddyMessages = it.buddyMessages + buddyMsg) }
+        }
+        viewModelScope.launch {
+            val buffer = StringBuilder()
+            try {
+                buddyRepository.streamReplyTo(
+                    question = trimmed,
+                    childAge = activeChild?.age ?: 7,
+                    childName = activeChild?.firstName,
+                ).collect { chunk ->
+                    buffer.append(chunk)
+                    val currentText = buffer.toString()
+                    controls.update { state ->
+                        state.copy(
+                            buddyMessages = state.buddyMessages.map { m ->
+                                if (m.id == buddyId) m.copy(text = currentText) else m
+                            },
+                        )
+                    }
+                }
+                if (buffer.isBlank()) {
+                    controls.update { state ->
+                        state.copy(
+                            buddyMessages = state.buddyMessages.map { m ->
+                                if (m.id == buddyId) m.copy(text = "Hmm, I didn't get an answer just now. Try asking again!") else m
+                            },
+                        )
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val friendlyError = "I couldn't reach MiTicha right now (${e.localizedMessage ?: "check internet"}). Try again when you're online!"
+                controls.update { state ->
+                    state.copy(
+                        buddyMessages = state.buddyMessages.map { m ->
+                            if (m.id == buddyId) m.copy(text = friendlyError) else m
+                        },
+                    )
+                }
+            } finally {
+                controls.update { it.copy(isBuddyThinking = false) }
+            }
+        }
+    }
+
+    fun openContentStudio() {
+        controls.update { it.copy(isContentStudioOpen = true, isMenuOpen = false) }
+    }
+
+    fun closeContentStudio() {
+        controls.update { it.copy(isContentStudioOpen = false) }
+    }
+
+    fun saveCustomStory(story: CustomStory) {
+        viewModelScope.launch {
+            repository.upsertCustomStory(story)
+            syncIfSignedIn()
+        }
+    }
+
+    fun deleteCustomStory(storyId: String) {
+        viewModelScope.launch {
+            repository.deleteCustomStory(storyId)
+            syncRepository?.deleteCustomStoryRemote(storyId)
+        }
+    }
+
+    fun saveCustomWordList(wordList: CustomWordList) {
+        viewModelScope.launch {
+            repository.upsertCustomWordList(wordList)
+            syncIfSignedIn()
+        }
+    }
+
+    fun deleteCustomWordList(listId: String) {
+        viewModelScope.launch {
+            repository.deleteCustomWordList(listId)
+            syncRepository?.deleteCustomWordListRemote(listId)
+        }
+    }
+
+    fun refreshCloudAuthState() {
+        controls.update {
+            it.copy(
+                signedInEmail = syncRepository?.currentUserEmail,
+                signedInName = syncRepository?.currentUserDisplayName,
+                cloudSyncMessage = if (syncRepository?.currentUserUid != null) {
+                    "Signed in! Tap Back Up or Restore anytime."
+                } else {
+                    "Offline mode active."
+                },
+            )
+        }
+    }
+
+    fun backupToCloud() {
+        val repo = syncRepository ?: return
+        if (repo.currentUserUid == null) {
+            controls.update { it.copy(cloudSyncMessage = "Sign in with Google first to back up.") }
+            return
+        }
+        viewModelScope.launch {
+            controls.update { it.copy(isCloudSyncing = true, cloudSyncMessage = "Backing up family progress…") }
+            val result = repo.uploadFamilyBackup(uiState.value.session)
+            controls.update { state ->
+                state.copy(
+                    isCloudSyncing = false,
+                    cloudSyncMessage = result.fold(
+                        onSuccess = { count -> "Backed up $count item(s) safely to the cloud." },
+                        onFailure = { err -> "Backup paused: ${err.localizedMessage ?: "check internet"}" },
+                    ),
+                )
+            }
+        }
+    }
+
+    fun restoreFromCloud() {
+        val repo = syncRepository ?: return
+        if (repo.currentUserUid == null) {
+            controls.update { it.copy(cloudSyncMessage = "Sign in with Google first to restore.") }
+            return
+        }
+        viewModelScope.launch {
+            controls.update { it.copy(isCloudSyncing = true, cloudSyncMessage = "Restoring cloud backup…") }
+            val result = repo.downloadFamilyBackup()
+            result.onSuccess { snapshot ->
+                repository.mergeCloudBackup(snapshot)
+                controls.update {
+                    it.copy(
+                        isCloudSyncing = false,
+                        cloudSyncMessage = "Restored ${snapshot.children.size} child profile(s) & ${snapshot.customStories.size} custom story(ies).",
+                    )
+                }
+            }.onFailure { err ->
+                controls.update {
+                    it.copy(
+                        isCloudSyncing = false,
+                        cloudSyncMessage = "Restore paused: ${err.localizedMessage ?: "check internet"}",
+                    )
+                }
+            }
+        }
+    }
+
+    private fun syncIfSignedIn() {
+        val repo = syncRepository ?: return
+        if (repo.currentUserUid != null) {
+            viewModelScope.launch {
+                repo.uploadFamilyBackup(uiState.value.session)
+            }
         }
     }
 
@@ -942,11 +1125,15 @@ class MoeViewModel(
     }
 
     companion object {
-        fun provideFactory(repository: MoePreferencesRepository): ViewModelProvider.Factory =
+        fun provideFactory(
+            repository: MoePreferencesRepository,
+            buddyRepository: MiTichaBuddyRepository = SampleMiTichaBuddyRepository(),
+            syncRepository: FirestoreSyncRepository? = null,
+        ): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                    return MoeViewModel(repository) as T
+                    return MoeViewModel(repository, buddyRepository, syncRepository) as T
                 }
             }
     }

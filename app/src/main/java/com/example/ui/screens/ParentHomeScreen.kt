@@ -137,6 +137,14 @@ fun ParentHomeScreen(
     onCloseMenu: () -> Unit,
     onOpenChildMode: (String?) -> Unit,
     onReplayIntro: () -> Unit,
+    signedInEmail: String? = null,
+    signedInName: String? = null,
+    isCloudSyncing: Boolean = false,
+    cloudSyncMessage: String? = null,
+    onCloudAuthChanged: () -> Unit = {},
+    onBackupNow: () -> Unit = {},
+    onRestoreBackup: () -> Unit = {},
+    onOpenContentStudio: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val audio = LocalMoeAudio.current
@@ -348,6 +356,14 @@ fun ParentHomeScreen(
                     onOpenPinSettings = onOpenPinSettings,
                     onGrantExtraMinutes = onGrantExtraMinutes,
                     onPreviewBedtime = onPreviewBedtime,
+                    signedInEmail = signedInEmail,
+                    signedInName = signedInName,
+                    isCloudSyncing = isCloudSyncing,
+                    cloudSyncMessage = cloudSyncMessage,
+                    onCloudAuthChanged = onCloudAuthChanged,
+                    onBackupNow = onBackupNow,
+                    onRestoreBackup = onRestoreBackup,
+                    onOpenContentStudio = onOpenContentStudio,
                     modifier = contentModifier,
                 )
             }
@@ -459,6 +475,17 @@ fun ParentHomeScreen(
                             onOpenAddChild()
                         }
                         .testTag("menu_add_child"),
+                )
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.studio_title)) },
+                    leadingContent = { Icon(Icons.Rounded.AutoStories, contentDescription = null) },
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable {
+                            onCloseMenu()
+                            onOpenContentStudio()
+                        }
+                        .testTag("menu_content_studio"),
                 )
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.action_switch_to_child)) },

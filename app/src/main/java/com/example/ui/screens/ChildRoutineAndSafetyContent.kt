@@ -90,7 +90,10 @@ import com.example.audio.SoundEffectType
 import com.example.data.ChildProfile
 import com.example.data.MoeUserSession
 import com.example.ui.components.ChildAvatarThumbnail
+import com.example.ui.components.ExplorerLevelAndBadgesCard
+import com.example.ui.components.GoogleAccountSyncCard
 import com.example.ui.components.WeeklyProgressGraphCard
+import com.example.ui.components.WeeklyTeacherReportCard
 import com.example.ui.theme.MoeAmberAccent
 import com.example.ui.theme.MoeBorderSubtle
 import com.example.ui.theme.MoeInkDark
@@ -133,6 +136,14 @@ fun ChildRoutineAndSafetyContent(
     onOpenPinSettings: () -> Unit = {},
     onGrantExtraMinutes: (String) -> Unit = {},
     onPreviewBedtime: (String) -> Unit = {},
+    signedInEmail: String? = null,
+    signedInName: String? = null,
+    isCloudSyncing: Boolean = false,
+    cloudSyncMessage: String? = null,
+    onCloudAuthChanged: () -> Unit = {},
+    onBackupNow: () -> Unit = {},
+    onRestoreBackup: () -> Unit = {},
+    onOpenContentStudio: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val audio = LocalMoeAudio.current
@@ -196,6 +207,32 @@ fun ChildRoutineAndSafetyContent(
                             Text(stringResource(R.string.action_add_child), color = Color.White)
                         }
                     }
+                }
+            }
+            item {
+                GoogleAccountSyncCard(
+                    signedInEmail = signedInEmail,
+                    signedInName = signedInName,
+                    isSyncing = isCloudSyncing,
+                    syncMessage = cloudSyncMessage,
+                    onAuthChanged = onCloudAuthChanged,
+                    onBackupNow = onBackupNow,
+                    onRestoreBackup = onRestoreBackup,
+                )
+            }
+            item {
+                Button(
+                    onClick = onOpenContentStudio,
+                    colors = ButtonDefaults.buttonColors(containerColor = MoeNavy),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("empty_open_studio_btn"),
+                ) {
+                    Icon(Icons.Rounded.AutoStories, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(stringResource(R.string.studio_open_btn), color = Color.White, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -501,6 +538,8 @@ fun ChildRoutineAndSafetyContent(
                             dailyGoalMinutes = currentChild.dailyMinutesGoal + childProgress.dailyBonusMinutes,
                         )
 
+                        ExplorerLevelAndBadgesCard(progress = childProgress)
+
                         val mathPct = if (childProgress.mathAttemptCount > 0) {
                             childProgress.mathCorrectCount.toFloat() / childProgress.mathAttemptCount.toFloat()
                         } else {
@@ -627,70 +666,10 @@ fun ChildRoutineAndSafetyContent(
                             }
                         }
 
-                        val context = LocalContext.current
-                        Surface(
-                            color = MoeLavenderChip.copy(alpha = 0.6f),
-                            shape = RoundedCornerShape(16.dp),
-                            border = BorderStroke(1.dp, MoeBorderSubtle),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.analytics_share_card_title),
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = MoeInkDark,
-                                )
-                                Text(
-                                    text = stringResource(R.string.analytics_share_card_sub),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MoeInkMuted,
-                                )
-                                Button(
-                                    onClick = {
-                                        audio.playEffect(SoundEffectType.TAP_POP)
-                                        val report = buildString {
-                                            appendLine("MOE Learning Progress Report")
-                                            appendLine("Student: ${currentChild.name} (Age ${currentChild.age}, Class ${currentChild.classLevel})")
-                                            appendLine("Today: ${childProgress.dailyMinutesUsed}/${currentChild.dailyMinutesGoal + childProgress.dailyBonusMinutes} min · Streak: ${childProgress.streakDays} days")
-                                            appendLine("Stars Earned: ${childProgress.gameStars}")
-                                            appendLine("Stories Started: ${childProgress.storyPageProgress.size}")
-                                            appendLine("Known Reading Words: ${childProgress.knownReadingWords.size}")
-                                            appendLine("Tricky Spelling Words: ${childProgress.practiceSpellingWords.joinToString(", ").ifEmpty { "None" }}")
-                                            appendLine("Math Sprint: ${childProgress.mathCorrectCount}/${childProgress.mathAttemptCount}")
-                                            append("Media Detective: ${childProgress.detectiveCorrectCount}/${childProgress.detectiveAttemptCount}")
-                                        }
-                                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                                            type = "text/plain"
-                                            putExtra(Intent.EXTRA_SUBJECT, "MOE Report: ${currentChild.name}")
-                                            putExtra(Intent.EXTRA_TEXT, report)
-                                        }
-                                        runCatching {
-                                            context.startActivity(
-                                                Intent.createChooser(sendIntent, "Share Progress")
-                                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                                            )
-                                        }
-                                    },
-                                    colors = ButtonDefaults.buttonColors(containerColor = MoeNavy),
-                                    shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .heightIn(min = 48.dp)
-                                        .testTag("analytics_share_progress_button"),
-                                ) {
-                                    Icon(Icons.Rounded.Share, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = stringResource(R.string.analytics_share_btn),
-                                        color = Color.White,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                }
-                            }
-                        }
+                        WeeklyTeacherReportCard(
+                            child = currentChild,
+                            progress = childProgress,
+                        )
                     }
                 }
             }
@@ -908,6 +887,36 @@ fun ChildRoutineAndSafetyContent(
                                     )
                                 }
                             }
+                        }
+
+                        // Optional Google Sign-In & Cloud Backup Card
+                        GoogleAccountSyncCard(
+                            signedInEmail = signedInEmail,
+                            signedInName = signedInName,
+                            isSyncing = isCloudSyncing,
+                            syncMessage = cloudSyncMessage,
+                            onAuthChanged = onCloudAuthChanged,
+                            onBackupNow = onBackupNow,
+                            onRestoreBackup = onRestoreBackup,
+                        )
+
+                        // Family Content Studio Launcher (Custom Stories, Word Lists & Offline Story Audio)
+                        Button(
+                            onClick = onOpenContentStudio,
+                            colors = ButtonDefaults.buttonColors(containerColor = MoeAmberAccent),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("setting_open_studio_btn"),
+                        ) {
+                            Icon(Icons.Rounded.AutoStories, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = stringResource(R.string.studio_open_btn),
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
+                            )
                         }
 
                         // Bedtime timer quick controls

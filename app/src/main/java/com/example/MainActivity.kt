@@ -23,6 +23,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.audio.LocalMoeAudio
 import com.example.audio.configureAppCheck
 import com.example.audio.rememberMoeSensoryAudioController
+import com.example.data.FirestoreSyncRepository
+import com.example.data.GeminiMiTichaBuddyRepository
 import com.example.data.MoePreferencesRepository
 import com.example.ui.AppScreen
 import com.example.ui.MoeViewModel
@@ -36,6 +38,7 @@ import com.example.ui.screens.BookPurchaseScreen
 import com.example.ui.screens.ChildReadingScreen
 import com.example.ui.screens.ChildShellScreen
 import com.example.ui.screens.OnboardingScreen
+import com.example.ui.screens.ParentContentStudioSheet
 import com.example.ui.screens.ParentHomeScreen
 import com.example.ui.theme.MoeBackdropMid
 import com.example.ui.theme.MoeNavy
@@ -50,8 +53,16 @@ class MainActivity : ComponentActivity() {
             val repository = remember(applicationContext) {
                 MoePreferencesRepository(applicationContext)
             }
+            val buddyRepository = remember { GeminiMiTichaBuddyRepository() }
+            val syncRepository = remember(applicationContext) {
+                FirestoreSyncRepository(applicationContext)
+            }
             val viewModel: MoeViewModel = viewModel(
-                factory = MoeViewModel.provideFactory(repository),
+                factory = MoeViewModel.provideFactory(
+                    repository = repository,
+                    buddyRepository = buddyRepository,
+                    syncRepository = syncRepository,
+                ),
             )
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
             val audioController = rememberMoeSensoryAudioController(
@@ -124,6 +135,14 @@ class MainActivity : ComponentActivity() {
                                     onCloseMenu = viewModel::closeMenu,
                                     onOpenChildMode = viewModel::enterChildMode,
                                     onReplayIntro = viewModel::replayIntro,
+                                    signedInEmail = uiState.signedInEmail,
+                                    signedInName = uiState.signedInName,
+                                    isCloudSyncing = uiState.isCloudSyncing,
+                                    cloudSyncMessage = uiState.cloudSyncMessage,
+                                    onCloudAuthChanged = viewModel::refreshCloudAuthState,
+                                    onBackupNow = viewModel::backupToCloud,
+                                    onRestoreBackup = viewModel::restoreFromCloud,
+                                    onOpenContentStudio = viewModel::openContentStudio,
                                 )
                             }
                             AppScreen.BookPurchase -> {
@@ -177,6 +196,7 @@ class MainActivity : ComponentActivity() {
                                     gamesInitialWordMode = uiState.gamesInitialWordMode,
                                     preferStorySpelling = uiState.preferStorySpelling,
                                     buddyMessages = uiState.buddyMessages,
+                                    isBuddyThinking = uiState.isBuddyThinking,
                                     isMenuOpen = uiState.isMenuOpen,
                                     isBedtimePreviewForced = uiState.isBedtimePreviewForced,
                                     bedtimeParentUnlocked = uiState.bedtimeParentUnlocked,
@@ -299,6 +319,19 @@ class MainActivity : ComponentActivity() {
                                 null
                             },
                             onDismiss = viewModel::dismissPinGate,
+                        )
+                    }
+
+                    if (uiState.isContentStudioOpen) {
+                        ParentContentStudioSheet(
+                            allStories = uiState.allStories,
+                            customStories = uiState.session.customStories,
+                            customWordLists = uiState.session.customWordLists,
+                            onSaveCustomStory = viewModel::saveCustomStory,
+                            onDeleteCustomStory = viewModel::deleteCustomStory,
+                            onSaveCustomWordList = viewModel::saveCustomWordList,
+                            onDeleteCustomWordList = viewModel::deleteCustomWordList,
+                            onDismiss = viewModel::closeContentStudio,
                         )
                     }
                 }

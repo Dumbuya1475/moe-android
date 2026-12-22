@@ -144,6 +144,11 @@ enum class ReadingMode {
     SOLO_CHECK,
 }
 
+enum class SoloCheckMode {
+    WORD,
+    SENTENCE,
+}
+
 private data class StoryWordToken(
     val index: Int,
     val raw: String,
@@ -806,6 +811,7 @@ private fun ReadingStoryPageBody(
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val voiceRecorder = remember { SoloVoiceRecorder() }
+    var soloCheckMode by rememberSaveable(story.id, pageIndex) { mutableStateOf(SoloCheckMode.WORD) }
     var soloCursorIndex by remember(story.id, pageIndex) { mutableIntStateOf(0) }
     var soloKnownIndices by remember(story.id, pageIndex) { mutableStateOf<Set<Int>>(emptySet()) }
     var soloHelpTappedIndices by remember(story.id, pageIndex) { mutableStateOf<Set<Int>>(emptySet()) }
@@ -822,6 +828,7 @@ private fun ReadingStoryPageBody(
             voiceRecorder.requestStop()
             return
         }
+        val currentMode = soloCheckMode
         val targetIdx = soloCursorIndex.coerceIn(0, tokens.lastIndex)
         val targetToken = tokens[targetIdx]
         audio.stopVoice()
@@ -831,8 +838,16 @@ private fun ReadingStoryPageBody(
 
         coroutineScope.launch {
             try {
-                val wavResult = voiceRecorder.recordSingleWordWav { level ->
-                    soloMicLevel = level
+                val wavResult = if (currentMode == SoloCheckMode.SENTENCE) {
+                    voiceRecorder.recordAudioWav(
+                        maxRecordMs = 15_000L,
+                        silenceAfterSpeechMs = 1_650L,
+                        onLevelChanged = { level -> soloMicLevel = level },
+                    )
+                } else {
+                    voiceRecorder.recordSingleWordWav { level ->
+                        soloMicLevel = level
+                    }
                 }
                 isSoloListening = false
                 soloMicLevel = 0f
@@ -840,44 +855,84 @@ private fun ReadingStoryPageBody(
                 wavResult.onSuccess { wavBytes ->
                     if (wavBytes.isEmpty()) {
                         wordFeedbackIsWarning = true
-                        wordFeedbackMessage = "Didn't catch that — tap Say Word and read \"${targetToken.raw}\" aloud!"
+                        wordFeedbackMessage = if (currentMode == SoloCheckMode.SENTENCE) {
+                            "Didn't catch that — tap Read Sentence and read the page aloud!"
+                        } else {
+                            "Didn't catch that — tap Say Word and read \"${targetToken.raw}\" aloud!"
+                        }
                         return@onSuccess
                     }
                     isSoloChecking = true
-                    val evalResult = audio.listeningEngine.evaluateSpokenWord(
-                        targetWord = targetToken.cleanWord,
-                        wavBytes = wavBytes,
-                    )
-                    isSoloChecking = false
-                    evalResult.onSuccess { evaluation ->
-                        if (evaluation.pronounced) {
-                            audio.playEffect(SoundEffectType.SPARKLE_SUCCESS)
-                            if (targetIdx !in soloHelpTappedIndices) {
-                                soloKnownIndices = soloKnownIndices + targetIdx
-                                onMarkWordKnown(targetToken.cleanWord)
+                    if (currentMode == SoloCheckMode.SENTENCE) {
+                        val evalResult = audio.listeningEngine.evaluateSpokenSentence(
+                            targetSentence = page.text,
+                            targetWords = tokens.map { it.cleanWord },
+                            wavBytes = wavBytes,
+                        )
+                        isSoloChecking = false
+                        evalResult.onSuccess { evaluation ->
+                            val newKnown = evaluation.matchedIndices.filter { it !in soloHelpTappedIndices }.toSet()
+                            soloKnownIndices = soloKnownIndices + newKnown
+                            newKnown.forEach { idx ->
+                                tokens.getOrNull(idx)?.cleanWord?.let(onMarkWordKnown)
                             }
-                            wordFeedbackIsWarning = false
+                            val missedIdx = tokens.indices.filter { it !in evaluation.matchedIndices && it !in soloKnownIndices }.toSet()
+                            soloHelpTappedIndices = missedIdx
+                            val firstMissed = missedIdx.minOrNull()
+                            if (firstMissed != null) {
+                                soloCursorIndex = firstMissed
+                            }
+                            if (newKnown.isNotEmpty()) {
+                                audio.playEffect(SoundEffectType.SPARKLE_SUCCESS)
+                            } else {
+                                audio.playEffect(SoundEffectType.GENTLE_BOOP)
+                            }
+                            wordFeedbackIsWarning = evaluation.matchedIndices.size < tokens.size
                             wordFeedbackMessage = evaluation.feedback
-                            if (targetIdx < tokens.lastIndex) {
-                                soloCursorIndex = targetIdx + 1
-                            }
-                        } else {
+                        }.onFailure { err ->
                             audio.playEffect(SoundEffectType.GENTLE_BOOP)
                             wordFeedbackIsWarning = true
-                            val heardNote = if (evaluation.heardText.isNotBlank()) {
-                                " (heard \"${evaluation.heardText}\")"
-                            } else {
-                                ""
-                            }
-                            wordFeedbackMessage = "${evaluation.feedback}$heardNote"
+                            wordFeedbackMessage = String.format(
+                                errorPrefixFormat,
+                                err.localizedMessage ?: "Check your internet connection and try again.",
+                            )
                         }
-                    }.onFailure { err ->
-                        audio.playEffect(SoundEffectType.GENTLE_BOOP)
-                        wordFeedbackIsWarning = true
-                        wordFeedbackMessage = String.format(
-                            errorPrefixFormat,
-                            err.localizedMessage ?: "Check your internet connection and try again.",
+                    } else {
+                        val evalResult = audio.listeningEngine.evaluateSpokenWord(
+                            targetWord = targetToken.cleanWord,
+                            wavBytes = wavBytes,
                         )
+                        isSoloChecking = false
+                        evalResult.onSuccess { evaluation ->
+                            if (evaluation.pronounced) {
+                                audio.playEffect(SoundEffectType.SPARKLE_SUCCESS)
+                                if (targetIdx !in soloHelpTappedIndices) {
+                                    soloKnownIndices = soloKnownIndices + targetIdx
+                                    onMarkWordKnown(targetToken.cleanWord)
+                                }
+                                wordFeedbackIsWarning = false
+                                wordFeedbackMessage = evaluation.feedback
+                                if (targetIdx < tokens.lastIndex) {
+                                    soloCursorIndex = targetIdx + 1
+                                }
+                            } else {
+                                audio.playEffect(SoundEffectType.GENTLE_BOOP)
+                                wordFeedbackIsWarning = true
+                                val heardNote = if (evaluation.heardText.isNotBlank()) {
+                                    " (heard \"${evaluation.heardText}\")"
+                                } else {
+                                    ""
+                                }
+                                wordFeedbackMessage = "${evaluation.feedback}$heardNote"
+                            }
+                        }.onFailure { err ->
+                            audio.playEffect(SoundEffectType.GENTLE_BOOP)
+                            wordFeedbackIsWarning = true
+                            wordFeedbackMessage = String.format(
+                                errorPrefixFormat,
+                                err.localizedMessage ?: "Check your internet connection and try again.",
+                            )
+                        }
                     }
                 }.onFailure { err ->
                     isSoloListening = false
@@ -1046,7 +1101,15 @@ private fun ReadingStoryPageBody(
                 Spacer(modifier = Modifier.height(8.dp))
                 val currentTargetWord = tokens.getOrNull(soloCursorIndex.coerceIn(0, (tokens.size - 1).coerceAtLeast(0)))?.raw
                 SoloCheckControlsBar(
-                    targetWord = currentTargetWord,
+                    soloCheckMode = soloCheckMode,
+                    onSelectSoloCheckMode = { mode ->
+                        voiceRecorder.requestStop()
+                        isSoloListening = false
+                        soloMicLevel = 0f
+                        soloCheckMode = mode
+                        wordFeedbackMessage = null
+                    },
+                    targetWord = if (soloCheckMode == SoloCheckMode.WORD) currentTargetWord else null,
                     soloKnownCount = soloKnownIndices.size,
                     totalWordsCount = tokens.size,
                     soloHelpCount = soloHelpTappedIndices.size,
@@ -1681,6 +1744,8 @@ private fun ReadingStoryPageBody(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SoloCheckControlsBar(
+    soloCheckMode: SoloCheckMode,
+    onSelectSoloCheckMode: (SoloCheckMode) -> Unit,
     targetWord: String?,
     soloKnownCount: Int,
     totalWordsCount: Int,
@@ -1711,6 +1776,55 @@ private fun SoloCheckControlsBar(
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            // Mode pill toggle: Word Check vs Full Sentence Read
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Surface(
+                    onClick = { onSelectSoloCheckMode(SoloCheckMode.WORD) },
+                    color = if (soloCheckMode == SoloCheckMode.WORD) MoeNavy else Color.White,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("solo_mode_word_tab"),
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
+                        Text(
+                            text = stringResource(R.string.reading_solo_mode_word),
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = if (soloCheckMode == SoloCheckMode.WORD) Color.White else MoeInkDark,
+                        )
+                    }
+                }
+                Surface(
+                    onClick = { onSelectSoloCheckMode(SoloCheckMode.SENTENCE) },
+                    color = if (soloCheckMode == SoloCheckMode.SENTENCE) MoeNavy else Color.White,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("solo_mode_sentence_tab"),
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
+                        Text(
+                            text = stringResource(R.string.reading_solo_mode_sentence),
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = if (soloCheckMode == SoloCheckMode.SENTENCE) Color.White else MoeInkDark,
+                        )
+                    }
+                }
+            }
+
+            if (soloCheckMode == SoloCheckMode.SENTENCE) {
+                Text(
+                    text = stringResource(R.string.reading_solo_sentence_hint),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MoeNavy,
+                )
+            }
+
             if (!targetWord.isNullOrBlank()) {
                 Surface(
                     color = Color.White,
@@ -1851,6 +1965,7 @@ private fun SoloCheckControlsBar(
                             when {
                                 isChecking -> R.string.reading_solo_checking
                                 isListening -> R.string.reading_solo_pause
+                                soloCheckMode == SoloCheckMode.SENTENCE -> R.string.reading_solo_read_sentence
                                 else -> R.string.reading_solo_play
                             },
                         ),

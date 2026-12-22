@@ -65,6 +65,13 @@ data class PronunciationEvaluation(
     val feedback: String,
 )
 
+data class SentenceEvaluation(
+    val matchedIndices: Set<Int>,
+    val missedWords: List<String>,
+    val heardText: String,
+    val feedback: String,
+)
+
 class GeminiVoiceAndListeningEngine(context: Context?) {
 
     private val cacheDir: File? = context?.applicationContext?.cacheDir?.let {
@@ -98,12 +105,37 @@ class GeminiVoiceAndListeningEngine(context: Context?) {
         )
     }
 
-    private fun buildListeningModel(modelName: String, level: ThinkingLevel): GenerativeModel =
+    private val sentenceSchema: Schema by lazy {
+        Schema.obj(
+            properties = mapOf(
+                "matchedIndices" to Schema.array(
+                    items = Schema.integer(description = "0-based word index that the child pronounced clearly or recognizably."),
+                    description = "All 0-based indices of target words the child read aloud in the audio.",
+                ),
+                "missedWords" to Schema.array(
+                    items = Schema.string(description = "Target word that was skipped or unclear."),
+                    description = "Up to 8 tricky or skipped words.",
+                ),
+                "heardText" to Schema.string(
+                    description = "Short transcription of what the child read aloud.",
+                ),
+                "feedback" to Schema.string(
+                    description = "Warm, encouraging 1-sentence feedback for a young reader.",
+                ),
+            ),
+        )
+    }
+
+    private fun buildListeningModel(
+        modelName: String,
+        level: ThinkingLevel,
+        schema: Schema = pronunciationSchema,
+    ): GenerativeModel =
         Firebase.ai.generativeModel(
             modelName = modelName,
             generationConfig = generationConfig {
                 responseMimeType = "application/json"
-                responseSchema = pronunciationSchema
+                responseSchema = schema
                 maxOutputTokens = 1024
                 thinkingConfig = thinkingConfig {
                     thinkingLevel = level
@@ -112,11 +144,54 @@ class GeminiVoiceAndListeningEngine(context: Context?) {
         )
 
     private val primaryListenModel: GenerativeModel by lazy {
-        buildListeningModel(LISTEN_PRIMARY_MODEL, ThinkingLevel.LOW)
+        buildListeningModel(LISTEN_PRIMARY_MODEL, ThinkingLevel.LOW, pronunciationSchema)
     }
 
     private val fallbackListenModel: GenerativeModel by lazy {
-        buildListeningModel(LISTEN_FALLBACK_MODEL, ThinkingLevel.MINIMAL)
+        buildListeningModel(LISTEN_FALLBACK_MODEL, ThinkingLevel.MINIMAL, pronunciationSchema)
+    }
+
+    private val primarySentenceModel: GenerativeModel by lazy {
+        buildListeningModel(LISTEN_PRIMARY_MODEL, ThinkingLevel.LOW, sentenceSchema)
+    }
+
+    private val fallbackSentenceModel: GenerativeModel by lazy {
+        buildListeningModel(LISTEN_FALLBACK_MODEL, ThinkingLevel.MINIMAL, sentenceSchema)
+    }
+
+    fun isClipCached(text: String, slowPace: Boolean = false): Boolean {
+        val cleanText = text.trim()
+        if (cleanText.isEmpty()) return false
+        val cacheKey = hashKey("${TTS_VOICE_NAME}_${if (slowPace) "slow" else "warm"}_$cleanText")
+        val cacheFile = cacheDir?.let { File(it, "$cacheKey.pcm") } ?: return false
+        return cacheFile.exists() && cacheFile.length() > 64L
+    }
+
+    fun isStoryAudioCached(pageTexts: List<String>): Boolean {
+        val nonEmpty = pageTexts.map { it.trim() }.filter { it.isNotEmpty() }
+        if (nonEmpty.isEmpty()) return false
+        return nonEmpty.all { isClipCached(it, slowPace = false) }
+    }
+
+    suspend fun precacheStoryAudio(
+        pageTexts: List<String>,
+        onProgress: (completed: Int, total: Int) -> Unit = { _, _ -> },
+    ): Result<Int> = withContext(Dispatchers.IO) {
+        val nonEmpty = pageTexts.map { it.trim() }.filter { it.isNotEmpty() }
+        if (nonEmpty.isEmpty()) return@withContext Result.success(0)
+        var readyCount = 0
+        for ((idx, text) in nonEmpty.withIndex()) {
+            currentCoroutineContext().ensureActive()
+            val result = synthesizeNaturalSpeech(text, slowPace = false)
+            if (result.isFailure) {
+                return@withContext Result.failure(
+                    result.exceptionOrNull() ?: IllegalStateException("Could not save audio offline."),
+                )
+            }
+            readyCount++
+            onProgress(idx + 1, nonEmpty.size)
+        }
+        Result.success(readyCount)
     }
 
     suspend fun synthesizeNaturalSpeech(
@@ -254,6 +329,68 @@ class GeminiVoiceAndListeningEngine(context: Context?) {
         }
     }
 
+    suspend fun evaluateSpokenSentence(
+        targetSentence: String,
+        targetWords: List<String>,
+        wavBytes: ByteArray,
+    ): Result<SentenceEvaluation> = withContext(Dispatchers.IO) {
+        if (wavBytes.size <= 44 || targetWords.isEmpty()) {
+            return@withContext Result.success(
+                SentenceEvaluation(
+                    matchedIndices = emptySet(),
+                    missedWords = targetWords.take(4),
+                    heardText = "",
+                    feedback = "I didn't hear your voice yet — tap Read Sentence and read the page aloud!",
+                ),
+            )
+        }
+
+        val indexedList = targetWords.mapIndexed { idx, w -> "$idx:$w" }.joinToString(", ")
+        val prompt = content {
+            inlineData(wavBytes, "audio/wav")
+            text(
+                """
+                You are a warm, encouraging primary school reading teacher in Sierra Leone listening to a young child (age 5-12) read a story sentence aloud.
+                Target sentence: "$targetSentence"
+                Indexed words (0-based): $indexedList
+                Carefully listen to the audio:
+                - Accept natural West African / Sierra Leonean / Krio-accented English pronunciations as correct!
+                - Include every 0-based index in matchedIndices where the child actually pronounced that word (clearly or recognizably).
+                - Do NOT include skipped, silent, or mispronounced words in matchedIndices; list those words in missedWords.
+                - In heardText, briefly transcribe what the child read.
+                - In feedback, give 1 short, kind, motivating sentence praising effort and naming at most 1-2 tricky words to retry.
+                """.trimIndent(),
+            )
+        }
+
+        try {
+            val jsonString = runModelWithFallback(
+                primary = primarySentenceModel,
+                fallback = fallbackSentenceModel,
+            ) { model ->
+                val buffer = StringBuilder()
+                model.generateContentStream(prompt).collect { chunk ->
+                    buffer.append(chunk.text.orEmpty())
+                }
+                buffer.toString()
+            }
+            if (jsonString.isBlank()) {
+                return@withContext Result.failure(
+                    IllegalStateException("Listening engine returned an empty response."),
+                )
+            }
+            Result.success(parseSentenceEvaluationJson(jsonString, targetWords))
+        } catch (e: TimeoutCancellationException) {
+            Log.e(TAG, "Sentence evaluation timed out", e)
+            Result.failure(e)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Sentence evaluation failed", e)
+            Result.failure(e)
+        }
+    }
+
     private fun isTransient(e: Exception): Boolean {
         if (e is RequestTimeoutException || e is QuotaExceededException) return true
         if (e is ServerException) {
@@ -267,9 +404,15 @@ class GeminiVoiceAndListeningEngine(context: Context?) {
 
     private suspend fun <T> runListeningWithFallback(
         block: suspend (GenerativeModel) -> T,
+    ): T = runModelWithFallback(primaryListenModel, fallbackListenModel, block)
+
+    private suspend fun <T> runModelWithFallback(
+        primary: GenerativeModel,
+        fallback: GenerativeModel,
+        block: suspend (GenerativeModel) -> T,
     ): T {
         try {
-            return withTimeout(LISTEN_PRIMARY_TIMEOUT_MS) { block(primaryListenModel) }
+            return withTimeout(LISTEN_PRIMARY_TIMEOUT_MS) { block(primary) }
         } catch (e: TimeoutCancellationException) {
             currentCoroutineContext().ensureActive()
             Log.w(TAG, "Primary listen model timed out; falling back", e)
@@ -279,7 +422,7 @@ class GeminiVoiceAndListeningEngine(context: Context?) {
             if (!isTransient(e)) throw e
             Log.w(TAG, "Primary listen model transient error; falling back", e)
         }
-        return withTimeout(LISTEN_FALLBACK_TIMEOUT_MS) { block(fallbackListenModel) }
+        return withTimeout(LISTEN_FALLBACK_TIMEOUT_MS) { block(fallback) }
     }
 
     private fun hashKey(input: String): String {
@@ -288,6 +431,49 @@ class GeminiVoiceAndListeningEngine(context: Context?) {
     }
 
     companion object {
+        fun parseSentenceEvaluationJson(
+            jsonString: String,
+            targetWords: List<String>,
+        ): SentenceEvaluation {
+            val json = JSONObject(jsonString)
+            val matchedArr = json.optJSONArray("matchedIndices")
+            val matched = mutableSetOf<Int>()
+            if (matchedArr != null) {
+                for (i in 0 until matchedArr.length()) {
+                    val idx = matchedArr.optInt(i, -1)
+                    if (idx in targetWords.indices) {
+                        matched += idx
+                    }
+                }
+            }
+            val missedArr = json.optJSONArray("missedWords")
+            val missed = mutableListOf<String>()
+            if (missedArr != null) {
+                for (i in 0 until missedArr.length()) {
+                    val word = missedArr.optString(i, "").trim()
+                    if (word.isNotEmpty()) missed += word
+                }
+            } else {
+                targetWords.forEachIndexed { idx, w ->
+                    if (idx !in matched) missed += w
+                }
+            }
+            val heard = json.optString("heardText", "").trim()
+            val defaultFeedback = when {
+                matched.size == targetWords.size && targetWords.isNotEmpty() ->
+                    "Amazing reading! You read every single word clearly!"
+                matched.isNotEmpty() ->
+                    "Wonderful reading! You got ${matched.size} of ${targetWords.size} words!"
+                else ->
+                    "Nice try! Tap Read Sentence and read a little closer to the mic."
+            }
+            return SentenceEvaluation(
+                matchedIndices = matched,
+                missedWords = missed.distinct(),
+                heardText = heard,
+                feedback = json.optString("feedback", "").ifBlank { defaultFeedback },
+            )
+        }
         /**
          * Decodes WAV or raw L16 PCM payload returned by Gemini TTS into raw 16-bit mono PCM bytes + sample rate.
          */

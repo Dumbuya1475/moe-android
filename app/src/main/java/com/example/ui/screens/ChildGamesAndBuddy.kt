@@ -651,6 +651,7 @@ private fun MilSegmentTab(
 fun AskMiTichaContent(
     messages: List<BuddyMessage>,
     onSendQuestion: (String) -> Unit,
+    isBuddyThinking: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val audio = LocalMoeAudio.current
@@ -702,7 +703,7 @@ fun AskMiTichaContent(
                         Icon(Icons.Rounded.Info, contentDescription = null, tint = MoeNavy, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = stringResource(R.string.miticha_firebase_notice),
+                            text = stringResource(R.string.miticha_live_ai_notice),
                             style = MaterialTheme.typography.labelMedium,
                             color = MoeInkDark,
                         )
@@ -738,24 +739,63 @@ fun AskMiTichaContent(
             }
 
             items(messages, key = { it.id }) { msg ->
-                Row(
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = if (msg.fromBuddy) Arrangement.Start else Arrangement.End,
+                    horizontalAlignment = if (msg.fromBuddy) Alignment.Start else Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Surface(
                         color = if (msg.fromBuddy) MoeChatBubbleGreen else MoeChatBubbleBlue,
                         shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.fillMaxWidth(0.76f),
+                        modifier = Modifier.fillMaxWidth(0.82f),
                     ) {
-                        Text(
-                            text = msg.text,
-                            style = MaterialTheme.typography.bodyLarge.copy(
-                                fontSize = 15.sp,
-                                lineHeight = 22.sp,
-                            ),
-                            color = MoeInkDark,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                        )
+                        Column(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = if (msg.text.isEmpty() && msg.fromBuddy && isBuddyThinking) {
+                                    stringResource(R.string.miticha_thinking)
+                                } else {
+                                    msg.text
+                                },
+                                style = MaterialTheme.typography.bodyLarge.copy(
+                                    fontSize = 15.sp,
+                                    lineHeight = 22.sp,
+                                ),
+                                color = MoeInkDark,
+                            )
+                            if (msg.fromBuddy && msg.text.isNotBlank()) {
+                                Surface(
+                                    onClick = {
+                                        audio.speakExplicitWord(msg.text, "miticha_${msg.id}")
+                                    },
+                                    color = Color.White.copy(alpha = 0.85f),
+                                    shape = RoundedCornerShape(50),
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("miticha_hear_answer_${msg.id}"),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
+                                            contentDescription = stringResource(R.string.miticha_hear_answer),
+                                            tint = MoeNavy,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = stringResource(R.string.miticha_hear_answer),
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                            color = MoeNavy,
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }

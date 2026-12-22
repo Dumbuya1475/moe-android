@@ -447,4 +447,50 @@
     <string name="weekly_stat_total">Week Total</string>
     <string name="weekly_stat_active_days">Active Days</string>
     <string name="weekly_stat_best_day">Best Day</string>
+
+    <!-- Solo Check Sentence Read Mode -->
+    <string name="reading_solo_mode_word">Word Check</string>
+    <string name="reading_solo_mode_sentence">Sentence Read</string>
+    <string name="reading_solo_read_sentence">Read Sentence</string>
+    <string name="reading_solo_sentence_hint">Tap Read Sentence and read the whole page aloud smoothly!</string>
+
+    <!-- Live MiTicha AI + Voice Playback -->
+    <string name="miticha_live_ai_notice">Live AI Tutor · Safe Kid Mode (tap Hear Answer to listen)</string>
+    <string name="miticha_hear_answer">Hear Answer</string>
+    <string name="miticha_thinking">MiTicha is thinking…</string>
+
+    <!-- Optional Google Sign-In & Cloud Backup -->
+    <string name="cloud_backup_optional_title">Cloud Backup (Optional)</string>
+    <string name="cloud_backup_connected_title">Cloud Backup Connected</string>
+    <string name="cloud_backup_offline_sub">Everything works offline. Sign in with Google to back up child progress &amp; custom stories across devices.</string>
+    <string name="cloud_sign_in_google_btn">Sign in with Google</string>
+    <string name="cloud_backup_now_btn">Back Up Now</string>
+    <string name="cloud_restore_btn">Restore</string>
+    <string name="cloud_sign_out_btn">Sign Out</string>
+
+    <!-- Parent Content Studio & Offline Story Audio -->
+    <string name="studio_title">Family Content Studio</string>
+    <string name="studio_subtitle">Create custom stories, spelling lists, and save story audio offline.</string>
+    <string name="studio_open_btn">Stories, Lists &amp; Offline Audio</string>
+    <string name="studio_tab_stories">Stories</string>
+    <string name="studio_tab_words">Word Lists</string>
+    <string name="studio_tab_audio">Audio</string>
+    <string name="studio_new_story_heading">Create a Custom Family Story</string>
+    <string name="studio_story_title_hint">Story title (e.g. Mama\u2019s Market Day)</string>
+    <string name="studio_page_1_hint">Page 1 text</string>
+    <string name="studio_highlight_word_hint">Vocabulary word to highlight (optional)</string>
+    <string name="studio_page_2_optional_hint">Page 2 text (optional)</string>
+    <string name="studio_save_story_btn">Save Family Story</string>
+    <string name="studio_new_wordlist_heading">Create a Custom Spelling List</string>
+    <string name="studio_wordlist_title_hint">List title (e.g. Class 2 Friday Words)</string>
+    <string name="studio_wordlist_words_hint">Words separated by commas or spaces</string>
+    <string name="studio_save_wordlist_btn">Save Word List</string>
+    <string name="studio_audio_desc">Pre-download natural storybook narration for any story so your child can listen with zero data offline.</string>
+    <string name="studio_audio_download_btn">Save Audio</string>
+    <string name="studio_audio_saved_badge">Saved Offline</string>
+
+    <!-- Explorer Levels & Achievement Badges -->
+    <string name="explorer_level_title">Level %1$d \u00b7 %2$s</string>
+    <string name="explorer_xp_progress">%1$d / %2$d XP to next level</string>
+    <string name="explorer_level_max">Max Level \u00b7 %1$d XP earned!</string>
 </resources>

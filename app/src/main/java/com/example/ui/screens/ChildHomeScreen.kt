@@ -108,6 +108,7 @@ import com.example.ui.ChildTab
 import com.example.ui.components.AnimatedStarCounterPill
 import com.example.ui.components.BedtimeLockScreen
 import com.example.ui.components.DieCutStickerBadge
+import com.example.ui.components.ExplorerLevelAndBadgesCard
 import com.example.ui.components.InteractiveWordPicture
 import com.example.ui.components.ReadingStreakSummaryCard
 import com.example.ui.components.SparkleBurstOverlay
@@ -150,6 +151,7 @@ fun ChildShellScreen(
     gamesInitialWordMode: WordGameMode = WordGameMode.WORD_MATCH,
     preferStorySpelling: Boolean = false,
     buddyMessages: List<BuddyMessage>,
+    isBuddyThinking: Boolean = false,
     isMenuOpen: Boolean,
     isBedtimePreviewForced: Boolean = false,
     bedtimeParentUnlocked: Boolean = false,
@@ -447,15 +449,18 @@ fun ChildShellScreen(
                     )
                     ChildGamesDestination.WORD_GAMES -> {
                         val touchedIds = (listOfNotNull(activeProgress.currentReadingStoryId) + activeProgress.recentlyViewedStoryIds).distinct()
+                        val customWords = remember(session.customWordLists) {
+                            session.customWordLists.flatMap { it.words }.toSet()
+                        }
                         WordMatchAndSpellScreen(
                             initialMode = gamesInitialWordMode,
-                            preferStoryWords = preferStorySpelling,
+                            preferStoryWords = preferStorySpelling || customWords.isNotEmpty(),
                             totalStars = activeProgress.gameStars,
                             activeChildName = activeChild?.firstName,
                             activeChildAge = activeChild?.age,
                             allStories = allStories,
                             touchedStoryIds = touchedIds,
-                            practiceSpellingWords = activeProgress.practiceSpellingWords,
+                            practiceSpellingWords = activeProgress.practiceSpellingWords + customWords,
                             onRemovePracticeWord = onRemovePracticeWord,
                             onAwardStar = onAwardGameStar,
                             modifier = contentModifier,
@@ -464,6 +469,7 @@ fun ChildShellScreen(
                 }
                 ChildTab.MITICHA -> AskMiTichaContent(
                     messages = buddyMessages,
+                    isBuddyThinking = isBuddyThinking,
                     onSendQuestion = onAskMiTicha,
                     modifier = contentModifier,
                 )
@@ -893,6 +899,14 @@ private fun ChildHomeContent(
                 progress = activeProgress,
                 dailyGoalMinutes = dailyGoal,
                 onClick = onOpenWeeklyProgress,
+                modifier = Modifier.padding(horizontal = 20.dp),
+            )
+        }
+
+        // Explorer Level XP & Unlockable Achievement Badges
+        item {
+            ExplorerLevelAndBadgesCard(
+                progress = activeProgress,
                 modifier = Modifier.padding(horizontal = 20.dp),
             )
         }

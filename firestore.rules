@@ -1,0 +1,88 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.uid != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[A-Za-z0-9_\\-]+$');
+    }
+
+    function isValidOptionalTimestamp(data, field) {
+      return !(field in data) || (data[field] is timestamp && data[field] <= request.time);
+    }
+
+    function isValidChildBackup(data) {
+      return data.keys().hasAll(['name', 'age', 'classLevel', 'gameStars', 'streakDays', 'updatedAt'])
+        && !('id' in data)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.age is int && data.age >= 3 && data.age <= 18
+        && data.classLevel is int && data.classLevel >= 1 && data.classLevel <= 12
+        && data.gameStars is int && data.gameStars >= 0 && data.gameStars <= 1000000
+        && data.streakDays is int && data.streakDays >= 0 && data.streakDays <= 10000
+        && data.updatedAt is timestamp && data.updatedAt <= request.time
+        && isValidOptionalTimestamp(data, 'createdAt')
+        && (!('dailyMinutesGoal' in data) || (data.dailyMinutesGoal is int && data.dailyMinutesGoal >= 5 && data.dailyMinutesGoal <= 180))
+        && (!('bestStreakDays' in data) || (data.bestStreakDays is int && data.bestStreakDays >= 0 && data.bestStreakDays <= 10000))
+        && (!('mathCorrectCount' in data) || (data.mathCorrectCount is int && data.mathCorrectCount >= 0))
+        && (!('mathAttemptCount' in data) || (data.mathAttemptCount is int && data.mathAttemptCount >= 0))
+        && (!('detectiveCorrectCount' in data) || (data.detectiveCorrectCount is int && data.detectiveCorrectCount >= 0))
+        && (!('detectiveAttemptCount' in data) || (data.detectiveAttemptCount is int && data.detectiveAttemptCount >= 0))
+        && (!('knownReadingWords' in data) || (data.knownReadingWords is list && data.knownReadingWords.size() <= 500))
+        && (!('practiceSpellingWords' in data) || (data.practiceSpellingWords is list && data.practiceSpellingWords.size() <= 250))
+        && (!('completedStoryIds' in data) || (data.completedStoryIds is list && data.completedStoryIds.size() <= 200))
+        && (!('completedWordPackIds' in data) || (data.completedWordPackIds is list && data.completedWordPackIds.size() <= 100))
+        && (!('unlockedStickerIds' in data) || (data.unlockedStickerIds is list && data.unlockedStickerIds.size() <= 200));
+    }
+
+    function isValidCustomStory(data) {
+      return data.keys().hasAll(['title', 'author', 'category', 'pages', 'updatedAt'])
+        && !('id' in data)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.author is string && data.author.size() >= 1 && data.author.size() <= 100
+        && data.category in ['SOFT_SKILLS', 'VALUES', 'READING', 'NUMERACY']
+        && data.pages is list && data.pages.size() >= 1 && data.pages.size() <= 10
+        && (!('summary' in data) || (data.summary is string && data.summary.size() <= 400))
+        && (!('takeaway' in data) || (data.takeaway is string && data.takeaway.size() <= 300))
+        && data.updatedAt is timestamp && data.updatedAt <= request.time
+        && isValidOptionalTimestamp(data, 'createdAt');
+    }
+
+    function isValidCustomWordList(data) {
+      return data.keys().hasAll(['title', 'words', 'updatedAt'])
+        && !('id' in data)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.words is list && data.words.size() >= 1 && data.words.size() <= 60
+        && data.updatedAt is timestamp && data.updatedAt <= request.time
+        && isValidOptionalTimestamp(data, 'createdAt');
+    }
+
+    match /users/{userId}/children/{childId} {
+      allow read: if isOwner(userId);
+      allow create, update: if isOwner(userId) && isValidId(childId) && isValidChildBackup(request.resource.data);
+      allow delete: if isOwner(userId) && isValidId(childId);
+    }
+
+    match /users/{userId}/customStories/{storyId} {
+      allow read: if isOwner(userId);
+      allow create, update: if isOwner(userId) && isValidId(storyId) && isValidCustomStory(request.resource.data);
+      allow delete: if isOwner(userId) && isValidId(storyId);
+    }
+
+    match /users/{userId}/customWordLists/{listId} {
+      allow read: if isOwner(userId);
+      allow create, update: if isOwner(userId) && isValidId(listId) && isValidCustomWordList(request.resource.data);
+      allow delete: if isOwner(userId) && isValidId(listId);
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

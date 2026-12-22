@@ -106,6 +106,8 @@ data class MoeUserSession(
     val installedWordPackIds: Set<String> = emptySet(),
     val bedtimeStartHour: Int = 20,
     val bedtimeEndHour: Int = 6,
+    val customStories: List<CustomStory> = emptyList(),
+    val customWordLists: List<CustomWordList> = emptyList(),
 ) {
     fun isStoryOwned(story: MoeStory): Boolean =
         story.isFree || hasActiveTermPass || story.id in purchasedStoryIds
@@ -170,6 +172,8 @@ class MoePreferencesRepository(private val context: Context) {
         val INSTALLED_WORD_PACK_IDS = stringSetPreferencesKey("installed_word_pack_ids")
         val BEDTIME_START_HOUR = intPreferencesKey("bedtime_start_hour")
         val BEDTIME_END_HOUR = intPreferencesKey("bedtime_end_hour")
+        val CUSTOM_STORIES_JSON = stringPreferencesKey("custom_stories_json")
+        val CUSTOM_WORD_LISTS_JSON = stringPreferencesKey("custom_word_lists_json")
     }
 
     val sessionFlow: Flow<MoeUserSession> = context.moeDataStore.data
@@ -203,6 +207,8 @@ class MoePreferencesRepository(private val context: Context) {
                 installedWordPackIds = prefs[Keys.INSTALLED_WORD_PACK_IDS] ?: emptySet(),
                 bedtimeStartHour = prefs[Keys.BEDTIME_START_HOUR] ?: 20,
                 bedtimeEndHour = prefs[Keys.BEDTIME_END_HOUR] ?: 6,
+                customStories = decodeCustomStories(prefs[Keys.CUSTOM_STORIES_JSON]),
+                customWordLists = decodeCustomWordLists(prefs[Keys.CUSTOM_WORD_LISTS_JSON]),
             )
         }
 
@@ -1246,6 +1252,220 @@ class MoePreferencesRepository(private val context: Context) {
             )
         }
         return root.toString()
+    }
+
+    suspend fun upsertCustomStory(story: CustomStory) {
+        context.moeDataStore.edit { prefs ->
+            val current = decodeCustomStories(prefs[Keys.CUSTOM_STORIES_JSON])
+            val updated = listOf(story) + current.filterNot { it.id == story.id }
+            prefs[Keys.CUSTOM_STORIES_JSON] = encodeCustomStories(updated)
+        }
+    }
+
+    suspend fun deleteCustomStory(storyId: String) {
+        context.moeDataStore.edit { prefs ->
+            val current = decodeCustomStories(prefs[Keys.CUSTOM_STORIES_JSON])
+            prefs[Keys.CUSTOM_STORIES_JSON] = encodeCustomStories(current.filterNot { it.id == storyId })
+        }
+    }
+
+    suspend fun upsertCustomWordList(wordList: CustomWordList) {
+        val cleanWords = wordList.words
+            .map { it.trim().filter { ch -> ch.isLetter() }.lowercase() }
+            .filter { it.length >= 2 }
+            .distinct()
+        if (wordList.title.isBlank() || cleanWords.isEmpty()) return
+        val normalized = wordList.copy(title = wordList.title.trim(), words = cleanWords)
+        context.moeDataStore.edit { prefs ->
+            val current = decodeCustomWordLists(prefs[Keys.CUSTOM_WORD_LISTS_JSON])
+            val updated = listOf(normalized) + current.filterNot { it.id == normalized.id }
+            prefs[Keys.CUSTOM_WORD_LISTS_JSON] = encodeCustomWordLists(updated)
+        }
+    }
+
+    suspend fun deleteCustomWordList(listId: String) {
+        context.moeDataStore.edit { prefs ->
+            val current = decodeCustomWordLists(prefs[Keys.CUSTOM_WORD_LISTS_JSON])
+            prefs[Keys.CUSTOM_WORD_LISTS_JSON] = encodeCustomWordLists(current.filterNot { it.id == listId })
+        }
+    }
+
+    suspend fun mergeCloudBackup(snapshot: CloudBackupSnapshot) {
+        context.moeDataStore.edit { prefs ->
+            val localChildren = decodeChildren(prefs[Keys.CHILDREN_JSON]).associateBy { it.id }.toMutableMap()
+            snapshot.children.forEach { remote ->
+                val existing = localChildren[remote.id]
+                localChildren[remote.id] = remote.copy(avatarFilePath = existing?.avatarFilePath)
+            }
+            if (localChildren.isNotEmpty()) {
+                prefs[Keys.CHILDREN_JSON] = encodeChildren(localChildren.values.sortedByDescending { it.createdAt })
+                prefs[Keys.ONBOARDING_DONE] = true
+            }
+
+            val localProg = decodeChildProgressMap(prefs[Keys.CHILD_PROGRESS_JSON]).toMutableMap()
+            snapshot.progressByChildId.forEach { (childId, remote) ->
+                val cur = localProg[childId]
+                if (cur == null) {
+                    localProg[childId] = remote
+                } else {
+                    localProg[childId] = cur.copy(
+                        gameStars = maxOf(cur.gameStars, remote.gameStars),
+                        mediaLevel = maxOf(cur.mediaLevel, remote.mediaLevel),
+                        streakDays = maxOf(cur.streakDays, remote.streakDays),
+                        bestStreakDays = maxOf(cur.bestStreakDays, remote.bestStreakDays),
+                        mathCorrectCount = maxOf(cur.mathCorrectCount, remote.mathCorrectCount),
+                        mathAttemptCount = maxOf(cur.mathAttemptCount, remote.mathAttemptCount),
+                        detectiveCorrectCount = maxOf(cur.detectiveCorrectCount, remote.detectiveCorrectCount),
+                        detectiveAttemptCount = maxOf(cur.detectiveAttemptCount, remote.detectiveAttemptCount),
+                        bookmarkedStoryIds = cur.bookmarkedStoryIds + remote.bookmarkedStoryIds,
+                        knownReadingWords = cur.knownReadingWords + remote.knownReadingWords,
+                        practiceSpellingWords = cur.practiceSpellingWords + remote.practiceSpellingWords,
+                        completedStoryIds = cur.completedStoryIds + remote.completedStoryIds,
+                        completedWordPackIds = cur.completedWordPackIds + remote.completedWordPackIds,
+                        unlockedStickerIds = cur.unlockedStickerIds + remote.unlockedStickerIds,
+                        activeDaysHistory = (cur.activeDaysHistory + remote.activeDaysHistory).sorted().takeLast(30).toSet(),
+                        storyPageProgress = cur.storyPageProgress.toMutableMap().apply {
+                            remote.storyPageProgress.forEach { (k, v) -> put(k, maxOf(get(k) ?: 0, v)) }
+                        },
+                        dailyMinutesByDay = cur.dailyMinutesByDay.toMutableMap().apply {
+                            remote.dailyMinutesByDay.forEach { (k, v) -> put(k, maxOf(get(k) ?: 0, v)) }
+                        },
+                        dailyActivityByDay = cur.dailyActivityByDay.toMutableMap().apply {
+                            remote.dailyActivityByDay.forEach { (k, v) -> put(k, maxOf(get(k) ?: 0, v)) }
+                        },
+                    )
+                }
+            }
+            if (localProg.isNotEmpty()) {
+                prefs[Keys.CHILD_PROGRESS_JSON] = encodeChildProgressMap(localProg)
+            }
+
+            val localStories = decodeCustomStories(prefs[Keys.CUSTOM_STORIES_JSON]).associateBy { it.id }.toMutableMap()
+            snapshot.customStories.forEach { remote -> localStories[remote.id] = remote }
+            prefs[Keys.CUSTOM_STORIES_JSON] = encodeCustomStories(localStories.values.sortedByDescending { it.createdAt })
+
+            val localLists = decodeCustomWordLists(prefs[Keys.CUSTOM_WORD_LISTS_JSON]).associateBy { it.id }.toMutableMap()
+            snapshot.customWordLists.forEach { remote -> localLists[remote.id] = remote }
+            prefs[Keys.CUSTOM_WORD_LISTS_JSON] = encodeCustomWordLists(localLists.values.sortedByDescending { it.createdAt })
+        }
+    }
+
+    private fun decodeCustomStories(raw: String?): List<CustomStory> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.getJSONObject(i)
+                    val pagesArr = obj.optJSONArray("pages") ?: JSONArray()
+                    val pages = buildList {
+                        for (p in 0 until pagesArr.length()) {
+                            val po = pagesArr.getJSONObject(p)
+                            val text = po.optString("text", "").trim()
+                            if (text.isNotEmpty()) {
+                                add(
+                                    CustomStoryPage(
+                                        text = text,
+                                        highlightWord = po.optString("highlightWord", ""),
+                                        highlightDefinition = po.optString("highlightDefinition", ""),
+                                    ),
+                                )
+                            }
+                        }
+                    }
+                    if (pages.isNotEmpty()) {
+                        val cat = runCatching {
+                            SkillCategory.valueOf(obj.optString("category", "VALUES"))
+                        }.getOrDefault(SkillCategory.VALUES)
+                        add(
+                            CustomStory(
+                                id = obj.getString("id"),
+                                title = obj.getString("title"),
+                                author = obj.optString("author", "Parent Story"),
+                                category = if (cat == SkillCategory.ALL) SkillCategory.VALUES else cat,
+                                summary = obj.optString("summary", ""),
+                                takeaway = obj.optString("takeaway", "Reading together builds strong minds!"),
+                                pages = pages,
+                                createdAt = obj.optLong("createdAt", System.currentTimeMillis()),
+                            ),
+                        )
+                    }
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun encodeCustomStories(stories: List<CustomStory>): String {
+        val arr = JSONArray()
+        stories.forEach { s ->
+            val pagesArr = JSONArray()
+            s.pages.forEach { p ->
+                pagesArr.put(
+                    JSONObject().apply {
+                        put("text", p.text)
+                        put("highlightWord", p.highlightWord)
+                        put("highlightDefinition", p.highlightDefinition)
+                    },
+                )
+            }
+            arr.put(
+                JSONObject().apply {
+                    put("id", s.id)
+                    put("title", s.title)
+                    put("author", s.author)
+                    put("category", s.category.name)
+                    put("summary", s.summary)
+                    put("takeaway", s.takeaway)
+                    put("pages", pagesArr)
+                    put("createdAt", s.createdAt)
+                },
+            )
+        }
+        return arr.toString()
+    }
+
+    private fun decodeCustomWordLists(raw: String?): List<CustomWordList> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.getJSONObject(i)
+                    val wordsArr = obj.optJSONArray("words") ?: JSONArray()
+                    val words = buildList {
+                        for (w in 0 until wordsArr.length()) {
+                            val word = wordsArr.optString(w, "").trim()
+                            if (word.isNotEmpty()) add(word)
+                        }
+                    }
+                    if (words.isNotEmpty()) {
+                        add(
+                            CustomWordList(
+                                id = obj.getString("id"),
+                                title = obj.getString("title"),
+                                words = words,
+                                createdAt = obj.optLong("createdAt", System.currentTimeMillis()),
+                            ),
+                        )
+                    }
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun encodeCustomWordLists(lists: List<CustomWordList>): String {
+        val arr = JSONArray()
+        lists.forEach { list ->
+            arr.put(
+                JSONObject().apply {
+                    put("id", list.id)
+                    put("title", list.title)
+                    put("words", JSONArray(list.words))
+                    put("createdAt", list.createdAt)
+                },
+            )
+        }
+        return arr.toString()
     }
 
     suspend fun resetAllPreferences() {

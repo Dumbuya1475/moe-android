@@ -35,8 +35,18 @@ class SoloVoiceRecorder {
         stopRequested.set(true)
     }
 
-    @SuppressLint("MissingPermission")
     suspend fun recordSingleWordWav(
+        onLevelChanged: (Float) -> Unit,
+    ): Result<ByteArray> = recordAudioWav(
+        maxRecordMs = MAX_RECORD_MS,
+        silenceAfterSpeechMs = SILENCE_AFTER_SPEECH_MS,
+        onLevelChanged = onLevelChanged,
+    )
+
+    @SuppressLint("MissingPermission")
+    suspend fun recordAudioWav(
+        maxRecordMs: Long = 15_000L,
+        silenceAfterSpeechMs: Long = 1_650L,
         onLevelChanged: (Float) -> Unit,
     ): Result<ByteArray> = withContext(Dispatchers.IO) {
         if (!isRecordingFlag.compareAndSet(false, true)) {
@@ -68,7 +78,7 @@ class SoloVoiceRecorder {
                 return@withContext Result.failure(IllegalStateException("Could not open the microphone."))
             }
 
-            val pcmOut = ByteArrayOutputStream(SAMPLE_RATE_HZ * 4)
+            val pcmOut = ByteArrayOutputStream(SAMPLE_RATE_HZ * 6)
             val shortChunk = ShortArray(minBufBytes / 2)
             val byteBuf = ByteBuffer.allocate(shortChunk.size * 2).order(ByteOrder.LITTLE_ENDIAN)
 
@@ -79,7 +89,7 @@ class SoloVoiceRecorder {
 
             while (!stopRequested.get()) {
                 val elapsed = System.currentTimeMillis() - startMs
-                if (elapsed >= MAX_RECORD_MS) break
+                if (elapsed >= maxRecordMs) break
 
                 val read = recorder.read(shortChunk, 0, shortChunk.size)
                 if (read > 0) {
@@ -99,7 +109,7 @@ class SoloVoiceRecorder {
                     if (rms >= MIN_VOICE_RMS) {
                         heardSpeech = true
                         lastVoiceMs = System.currentTimeMillis()
-                    } else if (heardSpeech && (System.currentTimeMillis() - lastVoiceMs) >= SILENCE_AFTER_SPEECH_MS) {
+                    } else if (heardSpeech && (System.currentTimeMillis() - lastVoiceMs) >= silenceAfterSpeechMs) {
                         break
                     }
                 } else if (read < 0) {
