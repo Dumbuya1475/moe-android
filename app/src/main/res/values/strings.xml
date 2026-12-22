@@ -417,4 +417,27 @@
     <string name="sticker_tile_sub">%1$d/%2$d Unlocked</string>
     <string name="pack_finish_btn">Finish Pack</string>
     <string name="pack_cards_progress">Card %1$d of %2$d \u00b7 %3$d/%2$d practiced</string>
+
+    <!-- Daily Reading Streak Tracker & Weekly Progress Graph -->
+    <string name="streak_day_single">1-Day Streak</string>
+    <string name="streak_days_plural">%1$d-Day Streak</string>
+    <string name="streak_best_badge">Best: %1$dd</string>
+    <string name="streak_active_today_msg">You read today \u00b7 %1$d/7 active days this week</string>
+    <string name="streak_encourage_msg">Read today to start your streak (goal: %1$d min)</string>
+    <string name="streak_open_graph_cd">Open weekly reading progress graph</string>
+    <string name="streak_today_short">Today</string>
+    <string name="streak_sheet_title">My Reading Habits</string>
+    <string name="streak_sheet_title_for_child">%1$s\u2019s Reading Habits</string>
+    <string name="streak_sheet_sub">Keep your flame glowing every day — offline!</string>
+    <string name="streak_best_and_goal">Best streak: %1$d days \u00b7 Daily goal: %2$d min</string>
+    <string name="weekly_graph_title">Weekly Progress</string>
+    <string name="weekly_metric_minutes">Minutes</string>
+    <string name="weekly_metric_activities">Activities</string>
+    <string name="weekly_day_empty_hint">%1$s \u00b7 Rest day — open a story or game to light it up!</string>
+    <string name="weekly_day_goal_hit">%1$s \u00b7 %2$d min read — Daily goal reached!</string>
+    <string name="weekly_day_minutes_detail">%1$s \u00b7 %2$d of %3$d min daily goal</string>
+    <string name="weekly_day_activities_detail">%1$s \u00b7 %2$d stories, pages &amp; quiz moves</string>
+    <string name="weekly_stat_total">Week Total</string>
+    <string name="weekly_stat_active_days">Active Days</string>
+    <string name="weekly_stat_best_day">Best Day</string>
 </resources>

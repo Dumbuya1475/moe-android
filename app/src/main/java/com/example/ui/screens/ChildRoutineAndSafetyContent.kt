@@ -90,6 +90,7 @@ import com.example.audio.SoundEffectType
 import com.example.data.ChildProfile
 import com.example.data.MoeUserSession
 import com.example.ui.components.ChildAvatarThumbnail
+import com.example.ui.components.WeeklyProgressGraphCard
 import com.example.ui.theme.MoeAmberAccent
 import com.example.ui.theme.MoeBorderSubtle
 import com.example.ui.theme.MoeInkDark
@@ -495,38 +496,10 @@ fun ChildRoutineAndSafetyContent(
                             color = MoeInkDark,
                         )
 
-                        val last7Days = remember {
-                            val cal = Calendar.getInstance()
-                            cal.add(Calendar.DAY_OF_YEAR, -6)
-                            List(7) {
-                                val key = String.format(
-                                    Locale.US,
-                                    "%04d-%02d-%02d",
-                                    cal.get(Calendar.YEAR),
-                                    cal.get(Calendar.MONTH) + 1,
-                                    cal.get(Calendar.DAY_OF_MONTH),
-                                )
-                                val label = cal.getDisplayName(Calendar.DAY_OF_WEEK, Calendar.SHORT, Locale.getDefault()) ?: "Day"
-                                cal.add(Calendar.DAY_OF_YEAR, 1)
-                                key to label
-                            }
-                        }
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(last7Days) { (dayKey, dayLabel) ->
-                                val active = dayKey in childProgress.activeDaysHistory
-                                Surface(
-                                    color = if (active) MoeNavy else MoeLavenderChip,
-                                    shape = RoundedCornerShape(12.dp),
-                                ) {
-                                    Text(
-                                        text = if (active) "$dayLabel · Active" else "$dayLabel · 0m",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = if (active) Color.White else MoeInkMuted,
-                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                    )
-                                }
-                            }
-                        }
+                        WeeklyProgressGraphCard(
+                            progress = childProgress,
+                            dailyGoalMinutes = currentChild.dailyMinutesGoal + childProgress.dailyBonusMinutes,
+                        )
 
                         val mathPct = if (childProgress.mathAttemptCount > 0) {
                             childProgress.mathCorrectCount.toFloat() / childProgress.mathAttemptCount.toFloat()

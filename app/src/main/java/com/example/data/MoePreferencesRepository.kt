@@ -60,11 +60,24 @@ data class ChildProgress(
     val dailyBonusMinutes: Int = 0,
     val lastActiveDayKey: String = "",
     val streakDays: Int = 0,
+    val bestStreakDays: Int = 0,
     val activeDaysHistory: Set<String> = emptySet(),
+    val dailyMinutesByDay: Map<String, Int> = emptyMap(),
+    val dailyActivityByDay: Map<String, Int> = emptyMap(),
     val completedStoryIds: Set<String> = emptySet(),
     val completedWordPackIds: Set<String> = emptySet(),
     val unlockedStickerIds: Set<String> = emptySet(),
-)
+) {
+    /**
+     * Effective streak accounting for missed days without overwriting stored history.
+     */
+    fun effectiveStreakDays(todayKey: String, yesterdayKey: String): Int {
+        return when (lastActiveDayKey) {
+            todayKey, yesterdayKey -> streakDays
+            else -> if (streakDays > 0 && lastActiveDayKey.isEmpty()) streakDays else 0
+        }
+    }
+}
 
 data class MoeUserSession(
     val hasCompletedOnboarding: Boolean = false,
@@ -256,6 +269,50 @@ class MoePreferencesRepository(private val context: Context) {
         prefs[Keys.CHILD_PROGRESS_JSON] = encodeChildProgressMap(all)
     }
 
+    private fun recordDailyHabit(
+        prog: ChildProgress,
+        today: String,
+        yesterday: String,
+        minutesDelta: Int = 0,
+        activityDelta: Int = 0,
+    ): ChildProgress {
+        val nextStreak = when (prog.lastActiveDayKey) {
+            today -> prog.streakDays.coerceAtLeast(1)
+            yesterday -> prog.streakDays + 1
+            else -> 1
+        }
+        val nextBest = maxOf(prog.bestStreakDays, nextStreak)
+        val updatedActiveDays = (prog.activeDaysHistory + today).sorted().takeLast(30).toSet()
+        val updatedMinutesMap = if (minutesDelta > 0) {
+            val next = prog.dailyMinutesByDay.toMutableMap()
+            next[today] = (next[today] ?: 0) + minutesDelta
+            trimDayMap(next)
+        } else {
+            prog.dailyMinutesByDay
+        }
+        val updatedActivityMap = if (activityDelta > 0) {
+            val next = prog.dailyActivityByDay.toMutableMap()
+            next[today] = (next[today] ?: 0) + activityDelta
+            trimDayMap(next)
+        } else {
+            prog.dailyActivityByDay
+        }
+        return prog.copy(
+            lastActiveDayKey = today,
+            streakDays = nextStreak,
+            bestStreakDays = nextBest,
+            activeDaysHistory = updatedActiveDays,
+            dailyMinutesByDay = updatedMinutesMap,
+            dailyActivityByDay = updatedActivityMap,
+            dailyMinutesUsed = prog.dailyMinutesUsed + minutesDelta,
+        )
+    }
+
+    private fun trimDayMap(map: Map<String, Int>, maxDays: Int = 30): Map<String, Int> {
+        val keepKeys = map.keys.sorted().takeLast(maxDays).toSet()
+        return map.filterKeys { it in keepKeys }
+    }
+
     suspend fun updateReadingProgress(storyId: String, pageOneBased: Int) {
         context.moeDataStore.edit { prefs ->
             // Mirror top-level fallback for parent/legacy reads
@@ -274,18 +331,15 @@ class MoePreferencesRepository(private val context: Context) {
                 val childPages = prog.storyPageProgress.toMutableMap()
                 childPages[storyId] = pageOneBased
                 val childRecent = (listOf(storyId) + prog.recentlyViewedStoryIds.filterNot { it == storyId }).take(10)
-                val nextStreak = when (prog.lastActiveDayKey) {
-                    today -> prog.streakDays.coerceAtLeast(1)
-                    yesterday -> prog.streakDays + 1
-                    else -> 1
-                }
-                prog.copy(
-                    currentReadingStoryId = storyId,
-                    storyPageProgress = childPages,
-                    recentlyViewedStoryIds = childRecent,
-                    lastActiveDayKey = today,
-                    streakDays = nextStreak,
-                    activeDaysHistory = (prog.activeDaysHistory + today).sorted().takeLast(30).toSet(),
+                recordDailyHabit(
+                    prog = prog.copy(
+                        currentReadingStoryId = storyId,
+                        storyPageProgress = childPages,
+                        recentlyViewedStoryIds = childRecent,
+                    ),
+                    today = today,
+                    yesterday = yesterday,
+                    activityDelta = 1,
                 )
             }
         }
@@ -298,16 +352,11 @@ class MoePreferencesRepository(private val context: Context) {
             val today = todayDayKey()
             val yesterday = yesterdayDayKey()
             editChildProgress(prefs, childId) { prog ->
-                val nextStreak = when (prog.lastActiveDayKey) {
-                    today -> prog.streakDays.coerceAtLeast(1)
-                    yesterday -> prog.streakDays + 1
-                    else -> 1
-                }
-                prog.copy(
-                    gameStars = prog.gameStars + points,
-                    lastActiveDayKey = today,
-                    streakDays = nextStreak,
-                    activeDaysHistory = (prog.activeDaysHistory + today).sorted().takeLast(30).toSet(),
+                recordDailyHabit(
+                    prog = prog.copy(gameStars = prog.gameStars + points),
+                    today = today,
+                    yesterday = yesterday,
+                    activityDelta = 1,
                 )
             }
         }
@@ -323,17 +372,14 @@ class MoePreferencesRepository(private val context: Context) {
             editChildProgress(prefs, childId) { prog ->
                 val isNew = stickerId !in prog.unlockedStickerIds
                 if (isNew) unlockedNewSticker = true
-                val nextStreak = when (prog.lastActiveDayKey) {
-                    today -> prog.streakDays.coerceAtLeast(1)
-                    yesterday -> prog.streakDays + 1
-                    else -> 1
-                }
-                prog.copy(
-                    completedStoryIds = prog.completedStoryIds + storyId,
-                    unlockedStickerIds = prog.unlockedStickerIds + stickerId,
-                    lastActiveDayKey = today,
-                    streakDays = nextStreak,
-                    activeDaysHistory = (prog.activeDaysHistory + today).sorted().takeLast(30).toSet(),
+                recordDailyHabit(
+                    prog = prog.copy(
+                        completedStoryIds = prog.completedStoryIds + storyId,
+                        unlockedStickerIds = prog.unlockedStickerIds + stickerId,
+                    ),
+                    today = today,
+                    yesterday = yesterday,
+                    activityDelta = 1,
                 )
             }
         }
@@ -350,17 +396,14 @@ class MoePreferencesRepository(private val context: Context) {
             editChildProgress(prefs, childId) { prog ->
                 val isNew = stickerId !in prog.unlockedStickerIds
                 if (isNew) unlockedNewSticker = true
-                val nextStreak = when (prog.lastActiveDayKey) {
-                    today -> prog.streakDays.coerceAtLeast(1)
-                    yesterday -> prog.streakDays + 1
-                    else -> 1
-                }
-                prog.copy(
-                    completedWordPackIds = prog.completedWordPackIds + packId,
-                    unlockedStickerIds = prog.unlockedStickerIds + stickerId,
-                    lastActiveDayKey = today,
-                    streakDays = nextStreak,
-                    activeDaysHistory = (prog.activeDaysHistory + today).sorted().takeLast(30).toSet(),
+                recordDailyHabit(
+                    prog = prog.copy(
+                        completedWordPackIds = prog.completedWordPackIds + packId,
+                        unlockedStickerIds = prog.unlockedStickerIds + stickerId,
+                    ),
+                    today = today,
+                    yesterday = yesterday,
+                    activityDelta = 1,
                 )
             }
         }
@@ -376,18 +419,15 @@ class MoePreferencesRepository(private val context: Context) {
             val today = todayDayKey()
             val yesterday = yesterdayDayKey()
             editChildProgress(prefs, childId) { prog ->
-                val nextStreak = when (prog.lastActiveDayKey) {
-                    today -> prog.streakDays.coerceAtLeast(1)
-                    yesterday -> prog.streakDays + 1
-                    else -> 1
-                }
-                prog.copy(
-                    gameStars = prog.gameStars + if (correct) 1 else 0,
-                    mathAttemptCount = prog.mathAttemptCount + 1,
-                    mathCorrectCount = prog.mathCorrectCount + if (correct) 1 else 0,
-                    lastActiveDayKey = today,
-                    streakDays = nextStreak,
-                    activeDaysHistory = (prog.activeDaysHistory + today).sorted().takeLast(30).toSet(),
+                recordDailyHabit(
+                    prog = prog.copy(
+                        gameStars = prog.gameStars + if (correct) 1 else 0,
+                        mathAttemptCount = prog.mathAttemptCount + 1,
+                        mathCorrectCount = prog.mathCorrectCount + if (correct) 1 else 0,
+                    ),
+                    today = today,
+                    yesterday = yesterday,
+                    activityDelta = 1,
                 )
             }
         }
@@ -404,19 +444,16 @@ class MoePreferencesRepository(private val context: Context) {
             editChildProgress(prefs, childId) { prog ->
                 val nextCorrect = prog.detectiveCorrectCount + if (correct) 1 else 0
                 val nextLevel = (1 + nextCorrect / 3).coerceIn(1, 10)
-                val nextStreak = when (prog.lastActiveDayKey) {
-                    today -> prog.streakDays.coerceAtLeast(1)
-                    yesterday -> prog.streakDays + 1
-                    else -> 1
-                }
-                prog.copy(
-                    gameStars = prog.gameStars + if (correct) 1 else 0,
-                    detectiveAttemptCount = prog.detectiveAttemptCount + 1,
-                    detectiveCorrectCount = nextCorrect,
-                    mediaLevel = maxOf(prog.mediaLevel, nextLevel),
-                    lastActiveDayKey = today,
-                    streakDays = nextStreak,
-                    activeDaysHistory = (prog.activeDaysHistory + today).sorted().takeLast(30).toSet(),
+                recordDailyHabit(
+                    prog = prog.copy(
+                        gameStars = prog.gameStars + if (correct) 1 else 0,
+                        detectiveAttemptCount = prog.detectiveAttemptCount + 1,
+                        detectiveCorrectCount = nextCorrect,
+                        mediaLevel = maxOf(prog.mediaLevel, nextLevel),
+                    ),
+                    today = today,
+                    yesterday = yesterday,
+                    activityDelta = 1,
                 )
             }
         }
@@ -429,19 +466,93 @@ class MoePreferencesRepository(private val context: Context) {
             val today = todayDayKey()
             val yesterday = yesterdayDayKey()
             editChildProgress(prefs, childId) { prog ->
-                val nextStreak = when (prog.lastActiveDayKey) {
-                    today -> prog.streakDays.coerceAtLeast(1)
-                    yesterday -> prog.streakDays + 1
-                    else -> 1
-                }
-                prog.copy(
-                    dailyMinutesUsed = prog.dailyMinutesUsed + minutes,
-                    lastActiveDayKey = today,
-                    streakDays = nextStreak,
-                    activeDaysHistory = (prog.activeDaysHistory + today).sorted().takeLast(30).toSet(),
+                recordDailyHabit(
+                    prog = prog,
+                    today = today,
+                    yesterday = yesterday,
+                    minutesDelta = minutes,
                 )
             }
         }
+    }
+
+    /**
+     * Records minutes and/or activity for a specific day key (YYYY-MM-DD), useful for
+     * offline backfills and deterministic unit testing of weekly charts and streaks.
+     */
+    suspend fun recordHabitForDay(
+        childId: String,
+        dayKey: String,
+        minutesDelta: Int = 0,
+        activityDelta: Int = 1,
+    ) {
+        context.moeDataStore.edit { prefs ->
+            val all = decodeChildProgressMap(prefs[Keys.CHILD_PROGRESS_JSON]).toMutableMap()
+            val current = all[childId] ?: ChildProgress()
+            val updatedActive = (current.activeDaysHistory + dayKey).sorted().takeLast(30).toSet()
+            val updatedMins = if (minutesDelta > 0) {
+                val m = current.dailyMinutesByDay.toMutableMap()
+                m[dayKey] = (m[dayKey] ?: 0) + minutesDelta
+                trimDayMap(m)
+            } else {
+                current.dailyMinutesByDay
+            }
+            val updatedActs = if (activityDelta > 0) {
+                val a = current.dailyActivityByDay.toMutableMap()
+                a[dayKey] = (a[dayKey] ?: 0) + activityDelta
+                trimDayMap(a)
+            } else {
+                current.dailyActivityByDay
+            }
+            val nextDailyUsed = if (dayKey == todayDayKey()) {
+                current.dailyMinutesUsed + minutesDelta
+            } else {
+                current.dailyMinutesUsed
+            }
+            val consecutiveStreak = computeConsecutiveStreak(updatedActive, todayDayKey(), yesterdayDayKey())
+            all[childId] = current.copy(
+                activeDaysHistory = updatedActive,
+                dailyMinutesByDay = updatedMins,
+                dailyActivityByDay = updatedActs,
+                dailyMinutesUsed = nextDailyUsed,
+                lastActiveDayKey = maxOf(current.lastActiveDayKey, dayKey),
+                streakDays = maxOf(current.streakDays, consecutiveStreak),
+                bestStreakDays = maxOf(current.bestStreakDays, consecutiveStreak),
+            )
+            prefs[Keys.CHILD_PROGRESS_JSON] = encodeChildProgressMap(all)
+        }
+    }
+
+    private fun computeConsecutiveStreak(
+        activeDays: Set<String>,
+        todayKey: String,
+        yesterdayKey: String,
+    ): Int {
+        if (activeDays.isEmpty()) return 0
+        val startOffset = when {
+            todayKey in activeDays -> 0
+            yesterdayKey in activeDays -> -1
+            else -> return 0
+        }
+        val cal = Calendar.getInstance()
+        cal.add(Calendar.DAY_OF_YEAR, startOffset)
+        var count = 0
+        while (count < 365) {
+            val key = String.format(
+                Locale.US,
+                "%04d-%02d-%02d",
+                cal.get(Calendar.YEAR),
+                cal.get(Calendar.MONTH) + 1,
+                cal.get(Calendar.DAY_OF_MONTH),
+            )
+            if (key in activeDays) {
+                count++
+                cal.add(Calendar.DAY_OF_YEAR, -1)
+            } else {
+                break
+            }
+        }
+        return count
     }
 
     suspend fun grantExtraDailyMinutes(childId: String, extraMinutes: Int = 10) {
@@ -1088,7 +1199,10 @@ class MoePreferencesRepository(private val context: Context) {
                             dailyBonusMinutes = obj.optInt("dailyBonusMinutes", 0),
                             lastActiveDayKey = obj.optString("lastActiveDayKey", ""),
                             streakDays = obj.optInt("streakDays", 0),
+                            bestStreakDays = obj.optInt("bestStreakDays", obj.optInt("streakDays", 0)),
                             activeDaysHistory = decodeStringList(obj.optString("activeDaysJson")).toSet(),
+                            dailyMinutesByDay = decodeIntMap(obj.optString("dailyMinutesByDayJson")),
+                            dailyActivityByDay = decodeIntMap(obj.optString("dailyActivityByDayJson")),
                             completedStoryIds = decodeStringList(obj.optString("completedStoriesJson")).toSet(),
                             completedWordPackIds = decodeStringList(obj.optString("completedPacksJson")).toSet(),
                             unlockedStickerIds = decodeStringList(obj.optString("unlockedStickersJson")).toSet(),
@@ -1121,7 +1235,10 @@ class MoePreferencesRepository(private val context: Context) {
                     put("dailyBonusMinutes", p.dailyBonusMinutes)
                     put("lastActiveDayKey", p.lastActiveDayKey)
                     put("streakDays", p.streakDays)
+                    put("bestStreakDays", p.bestStreakDays)
                     put("activeDaysJson", encodeStringList(p.activeDaysHistory.toList()))
+                    put("dailyMinutesByDayJson", encodeIntMap(p.dailyMinutesByDay))
+                    put("dailyActivityByDayJson", encodeIntMap(p.dailyActivityByDay))
                     put("completedStoriesJson", encodeStringList(p.completedStoryIds.toList()))
                     put("completedPacksJson", encodeStringList(p.completedWordPackIds.toList()))
                     put("unlockedStickersJson", encodeStringList(p.unlockedStickerIds.toList()))

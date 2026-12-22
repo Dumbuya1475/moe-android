@@ -48,6 +48,7 @@ import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.PlayCircleOutline
@@ -108,8 +109,10 @@ import com.example.ui.components.AnimatedStarCounterPill
 import com.example.ui.components.BedtimeLockScreen
 import com.example.ui.components.DieCutStickerBadge
 import com.example.ui.components.InteractiveWordPicture
+import com.example.ui.components.ReadingStreakSummaryCard
 import com.example.ui.components.SparkleBurstOverlay
 import com.example.ui.components.StickerBookSheet
+import com.example.ui.components.WeeklyProgressSheet
 import kotlinx.coroutines.delay
 import com.example.ui.theme.MoeAmberAccent
 import com.example.ui.theme.MoeBorderSubtle
@@ -178,6 +181,7 @@ fun ChildShellScreen(
     val activeChild = session.activeChild
     val activeProgress = session.activeProgress
     var isStickerBookOpen by remember { mutableStateOf(false) }
+    var isWeeklyProgressOpen by remember { mutableStateOf(false) }
     val goalTotal = (activeChild?.dailyMinutesGoal ?: 25) + activeProgress.dailyBonusMinutes
     val isGoalReached = activeChild != null &&
         activeChild.bedtimeLockEnabled &&
@@ -399,6 +403,10 @@ fun ChildShellScreen(
                         audio.playEffect(SoundEffectType.SPARKLE_SUCCESS)
                         isStickerBookOpen = true
                     },
+                    onOpenWeeklyProgress = {
+                        audio.playEffect(SoundEffectType.TAP_POP)
+                        isWeeklyProgressOpen = true
+                    },
                     modifier = contentModifier,
                 )
                 ChildTab.LIBRARY -> ChildLibraryContent(
@@ -530,6 +538,17 @@ fun ChildShellScreen(
                         .testTag("menu_sticker_book"),
                 )
                 ListItem(
+                    headlineContent = { Text(stringResource(R.string.streak_sheet_title)) },
+                    leadingContent = { Icon(Icons.Rounded.LocalFireDepartment, contentDescription = null) },
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable {
+                            onCloseMenu()
+                            isWeeklyProgressOpen = true
+                        }
+                        .testTag("menu_reading_habits"),
+                )
+                ListItem(
                     headlineContent = { Text(stringResource(R.string.action_switch_to_parent)) },
                     leadingContent = { Icon(Icons.Rounded.SupervisorAccount, contentDescription = null) },
                     modifier = Modifier
@@ -556,6 +575,15 @@ fun ChildShellScreen(
             onDismiss = { isStickerBookOpen = false },
         )
     }
+
+    if (isWeeklyProgressOpen) {
+        WeeklyProgressSheet(
+            progress = activeProgress,
+            dailyGoalMinutes = goalTotal,
+            childName = activeChild?.firstName,
+            onDismiss = { isWeeklyProgressOpen = false },
+        )
+    }
 }
 
 @Composable
@@ -570,6 +598,7 @@ private fun ChildHomeContent(
     onOpenMiTicha: () -> Unit,
     onOpenReading: (MoeStory) -> Unit,
     onOpenStickerBook: () -> Unit = {},
+    onOpenWeeklyProgress: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val audio = LocalMoeAudio.current
@@ -855,6 +884,17 @@ private fun ChildHomeContent(
                     }
                 }
             }
+        }
+
+        // Daily Reading Streak Tracker Card (tapping opens Weekly Progress Graph sheet)
+        item {
+            val dailyGoal = (activeChild?.dailyMinutesGoal ?: 25) + activeProgress.dailyBonusMinutes
+            ReadingStreakSummaryCard(
+                progress = activeProgress,
+                dailyGoalMinutes = dailyGoal,
+                onClick = onOpenWeeklyProgress,
+                modifier = Modifier.padding(horizontal = 20.dp),
+            )
         }
 
         item {

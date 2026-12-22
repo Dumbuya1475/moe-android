@@ -15,6 +15,9 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.data.LearningAgeTier
 import com.example.data.MoeLearningExtrasEngine
 import com.example.data.MoePreferencesRepository
+import com.example.ui.components.buildLastSevenHabitDays
+import java.util.Calendar
+import java.util.Locale
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -270,5 +273,94 @@ class MoeChildProgressAndExtrasTest {
             pF.unlockedStickerIds,
         )
         assertTrue(pI.unlockedStickerIds.isEmpty())
+    }
+
+    @Test
+    fun `daily reading streaks and weekly habit history track accurately per child offline`() = runBlocking {
+        val repo = MoePreferencesRepository(ApplicationProvider.getApplicationContext())
+        repo.addChildProfile(name = "Binta Jalloh", age = 7, classLevel = 2, pickedPhotoUri = null)
+        repo.addChildProfile(name = "Mohamed Turay", age = 10, classLevel = 5, pickedPhotoUri = null)
+
+        val children = repo.sessionFlow.first().children
+        val binta = children[0]
+        val mohamed = children[1]
+
+        fun dayKeyOffset(offsetDays: Int): String {
+            val cal = Calendar.getInstance()
+            cal.add(Calendar.DAY_OF_YEAR, offsetDays)
+            return String.format(
+                Locale.US,
+                "%04d-%02d-%02d",
+                cal.get(Calendar.YEAR),
+                cal.get(Calendar.MONTH) + 1,
+                cal.get(Calendar.DAY_OF_MONTH),
+            )
+        }
+
+        val twoDaysAgo = dayKeyOffset(-2)
+        val yesterday = dayKeyOffset(-1)
+        val today = dayKeyOffset(0)
+
+        repo.recordHabitForDay(binta.id, twoDaysAgo, minutesDelta = 15, activityDelta = 3)
+        repo.recordHabitForDay(binta.id, yesterday, minutesDelta = 25, activityDelta = 5)
+        repo.recordHabitForDay(binta.id, today, minutesDelta = 10, activityDelta = 2)
+
+        val session = repo.sessionFlow.first()
+        val pB = session.progressForChild(binta.id)
+        val pM = session.progressForChild(mohamed.id)
+
+        assertEquals(3, pB.streakDays)
+        assertEquals(3, pB.bestStreakDays)
+        assertEquals(3, pB.effectiveStreakDays(today, yesterday))
+        assertEquals(15, pB.dailyMinutesByDay[twoDaysAgo])
+        assertEquals(25, pB.dailyMinutesByDay[yesterday])
+        assertEquals(10, pB.dailyMinutesByDay[today])
+        assertEquals(2, pB.dailyActivityByDay[today])
+        assertEquals(0, pM.streakDays)
+        assertTrue(pM.dailyMinutesByDay.isEmpty())
+
+        val week = buildLastSevenHabitDays(pB)
+        assertEquals(7, week.size)
+        assertTrue(week.last().isToday)
+        assertEquals(10, week.last().minutes)
+        assertEquals(2, week.last().activities)
+        assertEquals(3, week.count { it.isActive })
+
+        // Verify broken streak falls back cleanly when last active day was older than yesterday
+        val stale = pB.copy(lastActiveDayKey = twoDaysAgo)
+        assertEquals(0, stale.effectiveStreakDays(today, yesterday))
+    }
+
+    @Test
+    fun `child home streak card opens weekly progress sheet with metric toggles and bar selection`() {
+        waitForTag("onboarding_top_action_button")
+        composeTestRule.onNodeWithTag("onboarding_top_action_button").performClick()
+        waitForText("Welcome parent")
+
+        composeTestRule.onNodeWithTag("parent_home_empty_add_child_card").performClick()
+        waitForTag("add_child_name_input")
+        composeTestRule.onNodeWithTag("add_child_name_input").performTextInput("Mariama Mansaray")
+        composeTestRule.onNodeWithTag("add_child_save_profile_button").performClick()
+        waitForText("Welcome parent")
+
+        // Open child mode
+        composeTestRule.onNodeWithTag("bottom_nav_profiles").performClick()
+        waitForTag("routine_list")
+        composeTestRule.onNodeWithTag("routine_list")
+            .performScrollToNode(hasTestTag("routine_open_child_mode_button"))
+        composeTestRule.onNodeWithTag("routine_open_child_mode_button").performClick()
+        waitForTag("child_home_vertical_list")
+
+        // Scroll to streak card and open Weekly Progress sheet
+        composeTestRule.onNodeWithTag("child_home_vertical_list")
+            .performScrollToNode(hasTestTag("child_home_streak_card"))
+        composeTestRule.onNodeWithTag("child_home_streak_card").performClick()
+
+        waitForTag("weekly_progress_sheet")
+        composeTestRule.onNodeWithTag("weekly_progress_graph_card").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("weekly_metric_minutes").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("weekly_metric_activities").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("weekly_bar_day_6").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("weekly_selected_day_banner").performScrollTo().assertIsDisplayed()
     }
 }
