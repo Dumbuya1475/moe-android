@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.audio.LocalMoeAudio
+import com.example.audio.configureAppCheck
 import com.example.audio.rememberMoeSensoryAudioController
 import com.example.data.MoePreferencesRepository
 import com.example.ui.AppScreen
@@ -43,6 +44,7 @@ import com.example.ui.theme.MoeTheme
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        configureAppCheck(this, intent)
         enableEdgeToEdge()
         setContent {
             val repository = remember(applicationContext) {

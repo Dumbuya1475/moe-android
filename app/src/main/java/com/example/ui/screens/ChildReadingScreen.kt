@@ -1,6 +1,10 @@
 package com.example.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -44,17 +48,20 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Spellcheck
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Swipe
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -70,9 +77,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -83,8 +92,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.core.content.ContextCompat
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -100,7 +111,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.audio.LocalMoeAudio
+import com.example.audio.SoloVoiceRecorder
 import com.example.audio.SoundEffectType
+import com.example.audio.VoiceEngineSource
 import com.example.data.MoeStickersCatalog
 import com.example.data.MoeStory
 import com.example.data.StoryPage
@@ -120,8 +133,10 @@ import com.example.ui.theme.MoePageBadgeBlue
 import com.example.ui.theme.MoeProgressGreen
 import com.example.ui.theme.MoeProgressTrack
 import com.example.ui.theme.MoeQuestionCardBlue
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 
 enum class ReadingMode {
     READ_ALOUD,
@@ -398,22 +413,30 @@ fun ChildReadingScreen(
                                 .background(MoeNavy)
                                 .testTag("reading_audio_circle_button"),
                         ) {
-                            Icon(
-                                imageVector = if (isSpeakingOrVisualAloud) {
-                                    Icons.Rounded.Pause
-                                } else {
-                                    Icons.AutoMirrored.Rounded.VolumeUp
-                                },
-                                contentDescription = stringResource(
-                                    if (isSpeakingOrVisualAloud) {
-                                        R.string.cd_stop_reading_aloud
+                            if (audio.isSynthesizingVoice) {
+                                CircularProgressIndicator(
+                                    color = Color.White,
+                                    strokeWidth = 2.5.dp,
+                                    modifier = Modifier.size(24.dp),
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = if (isSpeakingOrVisualAloud) {
+                                        Icons.Rounded.Pause
                                     } else {
-                                        R.string.cd_read_page_aloud
+                                        Icons.AutoMirrored.Rounded.VolumeUp
                                     },
-                                ),
-                                tint = Color.White,
-                                modifier = Modifier.size(26.dp),
-                            )
+                                    contentDescription = stringResource(
+                                        if (isSpeakingOrVisualAloud) {
+                                            R.string.cd_stop_reading_aloud
+                                        } else {
+                                            R.string.cd_read_page_aloud
+                                        },
+                                    ),
+                                    tint = Color.White,
+                                    modifier = Modifier.size(26.dp),
+                                )
+                            }
                         }
 
                         Button(
@@ -729,12 +752,18 @@ private fun ReadingStoryPageBody(
     var awardedThisPage by remember(story.id, pageIndex) { mutableStateOf(false) }
     var answerBurstKey by remember(story.id, pageIndex) { mutableIntStateOf(0) }
 
-    // Mode 1: TTS real-time highlight + fallback timer when engine does not emit onRangeStart
+    // Mode 1: TTS real-time highlight + fallback timer only while speaking without range callbacks
     var fallbackAloudWordIndex by remember(story.id, pageIndex) { mutableIntStateOf(-1) }
-    LaunchedEffect(isSpeaking, spokenRangeStart, page.text, readingMode) {
-        if (readingMode == ReadingMode.READ_ALOUD && isSpeaking && spokenRangeStart < 0 && tokens.isNotEmpty()) {
+    LaunchedEffect(isSpeaking, audio.isSynthesizingVoice, spokenRangeStart, page.text, readingMode) {
+        if (
+            readingMode == ReadingMode.READ_ALOUD &&
+            isSpeaking &&
+            !audio.isSynthesizingVoice &&
+            spokenRangeStart < 0 &&
+            tokens.isNotEmpty()
+        ) {
             for (i in tokens.indices) {
-                if (!isSpeaking) break
+                if (!isSpeaking || spokenRangeStart >= 0) break
                 fallbackAloudWordIndex = i
                 val wLen = tokens[i].cleanWord.length
                 delay((270L + wLen * 44L).coerceIn(310L, 780L))
@@ -773,42 +802,125 @@ private fun ReadingStoryPageBody(
     var wordFeedbackIsWarning by remember(story.id, pageIndex, readingMode) { mutableStateOf(false) }
     var tapHelpedIndices by remember(story.id, pageIndex) { mutableStateOf<Set<Int>>(emptySet()) }
 
-    // Mode 3: Solo Check word-by-word highlight pacer + Known vs Tapped-Help tracking
+    // Mode 3: Pronunciation-Gated Solo Check (words only turn green AFTER child pronounces them!)
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+    val voiceRecorder = remember { SoloVoiceRecorder() }
     var soloCursorIndex by remember(story.id, pageIndex) { mutableIntStateOf(0) }
-    var soloGuidePlaying by remember(story.id, pageIndex) { mutableStateOf(false) }
     var soloKnownIndices by remember(story.id, pageIndex) { mutableStateOf<Set<Int>>(emptySet()) }
     var soloHelpTappedIndices by remember(story.id, pageIndex) { mutableStateOf<Set<Int>>(emptySet()) }
+    var isSoloListening by remember(story.id, pageIndex) { mutableStateOf(false) }
+    var isSoloChecking by remember(story.id, pageIndex) { mutableStateOf(false) }
+    var soloMicLevel by remember(story.id, pageIndex) { mutableFloatStateOf(0f) }
 
-    LaunchedEffect(readingMode) {
-        if (readingMode != ReadingMode.SOLO_CHECK) {
-            soloGuidePlaying = false
-        }
-    }
+    val permNeededMsg = stringResource(R.string.reading_solo_perm_needed)
+    val errorPrefixFormat = stringResource(R.string.reading_solo_error_prefix)
 
-    fun advanceSoloStep() {
-        if (tokens.isEmpty()) return
-        val currentIdx = soloCursorIndex.coerceIn(0, tokens.lastIndex)
-        val currentToken = tokens[currentIdx]
-        if (currentIdx !in soloHelpTappedIndices) {
-            soloKnownIndices = soloKnownIndices + currentIdx
-            onMarkWordKnown(currentToken.cleanWord)
+    fun startSoloListening() {
+        if (tokens.isEmpty() || isSoloChecking) return
+        if (isSoloListening) {
+            voiceRecorder.requestStop()
+            return
         }
-        if (currentIdx < tokens.lastIndex) {
-            soloCursorIndex = currentIdx + 1
-        } else {
-            soloGuidePlaying = false
-        }
-    }
+        val targetIdx = soloCursorIndex.coerceIn(0, tokens.lastIndex)
+        val targetToken = tokens[targetIdx]
+        audio.stopVoice()
+        isSoloListening = true
+        wordFeedbackMessage = null
+        wordFeedbackIsWarning = false
 
-    LaunchedEffect(soloGuidePlaying, readingMode, pageIndex, soloCursorIndex) {
-        if (readingMode == ReadingMode.SOLO_CHECK && soloGuidePlaying && tokens.isNotEmpty()) {
-            val currentIdx = soloCursorIndex.coerceIn(0, tokens.lastIndex)
-            val wLen = tokens[currentIdx].cleanWord.length
-            delay((850L + wLen * 65L).coerceIn(900L, 1500L))
-            if (soloGuidePlaying && readingMode == ReadingMode.SOLO_CHECK) {
-                advanceSoloStep()
+        coroutineScope.launch {
+            try {
+                val wavResult = voiceRecorder.recordSingleWordWav { level ->
+                    soloMicLevel = level
+                }
+                isSoloListening = false
+                soloMicLevel = 0f
+
+                wavResult.onSuccess { wavBytes ->
+                    if (wavBytes.isEmpty()) {
+                        wordFeedbackIsWarning = true
+                        wordFeedbackMessage = "Didn't catch that — tap Say Word and read \"${targetToken.raw}\" aloud!"
+                        return@onSuccess
+                    }
+                    isSoloChecking = true
+                    val evalResult = audio.listeningEngine.evaluateSpokenWord(
+                        targetWord = targetToken.cleanWord,
+                        wavBytes = wavBytes,
+                    )
+                    isSoloChecking = false
+                    evalResult.onSuccess { evaluation ->
+                        if (evaluation.pronounced) {
+                            audio.playEffect(SoundEffectType.SPARKLE_SUCCESS)
+                            if (targetIdx !in soloHelpTappedIndices) {
+                                soloKnownIndices = soloKnownIndices + targetIdx
+                                onMarkWordKnown(targetToken.cleanWord)
+                            }
+                            wordFeedbackIsWarning = false
+                            wordFeedbackMessage = evaluation.feedback
+                            if (targetIdx < tokens.lastIndex) {
+                                soloCursorIndex = targetIdx + 1
+                            }
+                        } else {
+                            audio.playEffect(SoundEffectType.GENTLE_BOOP)
+                            wordFeedbackIsWarning = true
+                            val heardNote = if (evaluation.heardText.isNotBlank()) {
+                                " (heard \"${evaluation.heardText}\")"
+                            } else {
+                                ""
+                            }
+                            wordFeedbackMessage = "${evaluation.feedback}$heardNote"
+                        }
+                    }.onFailure { err ->
+                        audio.playEffect(SoundEffectType.GENTLE_BOOP)
+                        wordFeedbackIsWarning = true
+                        wordFeedbackMessage = String.format(
+                            errorPrefixFormat,
+                            err.localizedMessage ?: "Check your internet connection and try again.",
+                        )
+                    }
+                }.onFailure { err ->
+                    isSoloListening = false
+                    soloMicLevel = 0f
+                    wordFeedbackIsWarning = true
+                    wordFeedbackMessage = String.format(
+                        errorPrefixFormat,
+                        err.localizedMessage ?: "Microphone unavailable.",
+                    )
+                }
+            } catch (e: CancellationException) {
+                isSoloListening = false
+                isSoloChecking = false
+                soloMicLevel = 0f
+                throw e
             }
         }
+    }
+
+    val recordAudioPermLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            startSoloListening()
+        } else {
+            wordFeedbackIsWarning = true
+            wordFeedbackMessage = permNeededMsg
+        }
+    }
+
+    DisposableEffect(readingMode, pageIndex) {
+        onDispose {
+            voiceRecorder.requestStop()
+        }
+    }
+
+    fun skipSoloWordWithoutMarkingKnown() {
+        if (tokens.isEmpty()) return
+        val currentIdx = soloCursorIndex.coerceIn(0, tokens.lastIndex)
+        if (currentIdx < tokens.lastIndex) {
+            soloCursorIndex = currentIdx + 1
+        }
+        wordFeedbackMessage = null
     }
 
     var textLayoutResult by remember(page.text) { mutableStateOf<TextLayoutResult?>(null) }
@@ -898,24 +1010,70 @@ private fun ReadingStoryPageBody(
                 )
             }
 
+            if (readingMode == ReadingMode.READ_ALOUD && (isSpeaking || audio.isSynthesizingVoice || audio.lastVoiceError != null)) {
+                Spacer(modifier = Modifier.height(6.dp))
+                val sourceLabel = when (audio.activeVoiceSource) {
+                    VoiceEngineSource.NATURAL_AI -> stringResource(R.string.reading_solo_voice_badge_ai)
+                    VoiceEngineSource.NATURAL_CACHED -> stringResource(R.string.reading_solo_voice_badge_cached)
+                    VoiceEngineSource.DEVICE_FALLBACK -> stringResource(R.string.reading_solo_voice_badge_fallback)
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("reading_voice_source_row"),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Surface(
+                        color = if (audio.activeVoiceSource == VoiceEngineSource.DEVICE_FALLBACK) {
+                            MoeGoldSoft
+                        } else {
+                            MoeMatchMint.copy(alpha = 0.25f)
+                        },
+                        shape = RoundedCornerShape(50),
+                    ) {
+                        Text(
+                            text = if (audio.isSynthesizingVoice) "Preparing voice…" else sourceLabel,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = MoeNavy,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+            }
+
             if (readingMode == ReadingMode.SOLO_CHECK) {
                 Spacer(modifier = Modifier.height(8.dp))
+                val currentTargetWord = tokens.getOrNull(soloCursorIndex.coerceIn(0, (tokens.size - 1).coerceAtLeast(0)))?.raw
                 SoloCheckControlsBar(
+                    targetWord = currentTargetWord,
                     soloKnownCount = soloKnownIndices.size,
                     totalWordsCount = tokens.size,
                     soloHelpCount = soloHelpTappedIndices.size,
-                    isGuidePlaying = soloGuidePlaying,
-                    onToggleGuide = {
-                        audio.playEffect(SoundEffectType.TAP_POP)
-                        soloGuidePlaying = !soloGuidePlaying
+                    isListening = isSoloListening,
+                    isChecking = isSoloChecking,
+                    micLevel = soloMicLevel,
+                    onMicClick = {
+                        if (isSoloListening) {
+                            voiceRecorder.requestStop()
+                        } else {
+                            val hasPerm = ContextCompat.checkSelfPermission(
+                                context,
+                                Manifest.permission.RECORD_AUDIO,
+                            ) == PackageManager.PERMISSION_GRANTED
+                            if (hasPerm) {
+                                startSoloListening()
+                            } else {
+                                recordAudioPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                            }
+                        }
                     },
-                    onNextWord = {
-                        audio.playEffect(SoundEffectType.TAP_POP)
-                        advanceSoloStep()
-                    },
+                    onSkipWord = { skipSoloWordWithoutMarkingKnown() },
                     onRestart = {
-                        audio.playEffect(SoundEffectType.TAP_POP)
-                        soloGuidePlaying = false
+                        voiceRecorder.requestStop()
+                        isSoloListening = false
+                        isSoloChecking = false
+                        soloMicLevel = 0f
                         soloCursorIndex = 0
                         soloKnownIndices = emptySet()
                         soloHelpTappedIndices = emptySet()
@@ -1057,16 +1215,16 @@ private fun ReadingStoryPageBody(
                                     fontWeight = FontWeight.Bold,
                                     textDecoration = TextDecoration.Underline,
                                 )
+                                token.index in soloKnownIndices -> SpanStyle(
+                                    background = MoeMatchMint.copy(alpha = 0.42f),
+                                    color = MoeProgressGreen,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                // Current target word is ONLY underlined subtly until child pronounces it!
                                 token.index == soloCursorIndex -> SpanStyle(
-                                    background = MoePageBadgeBlue,
                                     color = MoeNavy,
                                     fontWeight = FontWeight.ExtraBold,
                                     textDecoration = TextDecoration.Underline,
-                                )
-                                token.index in soloKnownIndices -> SpanStyle(
-                                    background = MoeMatchMint.copy(alpha = 0.34f),
-                                    color = MoeProgressGreen,
-                                    fontWeight = FontWeight.SemiBold,
                                 )
                                 isVocabHighlight -> SpanStyle(
                                     color = MoeAmberAccent,
@@ -1523,14 +1681,23 @@ private fun ReadingStoryPageBody(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SoloCheckControlsBar(
+    targetWord: String?,
     soloKnownCount: Int,
     totalWordsCount: Int,
     soloHelpCount: Int,
-    isGuidePlaying: Boolean,
-    onToggleGuide: () -> Unit,
-    onNextWord: () -> Unit,
+    isListening: Boolean,
+    isChecking: Boolean,
+    micLevel: Float,
+    onMicClick: () -> Unit,
+    onSkipWord: () -> Unit,
     onRestart: () -> Unit,
 ) {
+    val micScale by animateFloatAsState(
+        targetValue = if (isListening) (1f + micLevel * 0.14f) else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+        label = "solo_mic_scale",
+    )
+
     Surface(
         color = MoePageBadgeBlue.copy(alpha = 0.45f),
         shape = RoundedCornerShape(14.dp),
@@ -1542,8 +1709,64 @@ private fun SoloCheckControlsBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            if (!targetWord.isNullOrBlank()) {
+                Surface(
+                    color = Color.White,
+                    border = BorderStroke(
+                        width = if (isListening) 2.dp else 1.dp,
+                        color = if (isListening) MoeAmberAccent else MoeDividerBlue,
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("solo_target_word_card"),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.reading_solo_target_label),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MoeInkMuted,
+                            )
+                            Text(
+                                text = targetWord,
+                                style = MaterialTheme.typography.titleLarge.copy(
+                                    fontWeight = FontWeight.ExtraBold,
+                                ),
+                                color = MoeNavy,
+                            )
+                        }
+                        if (isListening) {
+                            Surface(
+                                color = MoeAmberAccent.copy(alpha = 0.2f),
+                                shape = RoundedCornerShape(50),
+                            ) {
+                                Text(
+                                    text = "Listening…",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = MoeAmberAccent,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                )
+                            }
+                        } else if (isChecking) {
+                            CircularProgressIndicator(
+                                color = MoeNavy,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -1594,32 +1817,50 @@ private fun SoloCheckControlsBar(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Button(
-                    onClick = onToggleGuide,
-                    colors = ButtonDefaults.buttonColors(containerColor = MoeNavy),
+                    onClick = onMicClick,
+                    enabled = !isChecking,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (isListening) MoeMatchCoral else MoeNavy,
+                    ),
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier
                         .heightIn(min = 48.dp)
-                        .testTag("solo_guide_toggle_button"),
+                        .graphicsLayer {
+                            scaleX = micScale
+                            scaleY = micScale
+                        }
+                        .testTag("solo_mic_button"),
                 ) {
-                    Icon(
-                        imageVector = if (isGuidePlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
+                    if (isChecking) {
+                        CircularProgressIndicator(
+                            color = Color.White,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    } else {
+                        Icon(
+                            imageVector = if (isListening) Icons.Rounded.Stop else Icons.Rounded.Mic,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = stringResource(
-                            if (isGuidePlaying) R.string.reading_solo_pause else R.string.reading_solo_play,
+                            when {
+                                isChecking -> R.string.reading_solo_checking
+                                isListening -> R.string.reading_solo_pause
+                                else -> R.string.reading_solo_play
+                            },
                         ),
                         color = Color.White,
                         fontWeight = FontWeight.Bold,
                     )
                 }
 
-                Button(
-                    onClick = onNextWord,
-                    colors = ButtonDefaults.buttonColors(containerColor = MoeProgressGreen),
+                OutlinedButton(
+                    onClick = onSkipWord,
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier
                         .heightIn(min = 48.dp)
@@ -1627,14 +1868,14 @@ private fun SoloCheckControlsBar(
                 ) {
                     Text(
                         text = stringResource(R.string.reading_solo_next_word),
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold,
+                        color = MoeInkDark,
+                        fontWeight = FontWeight.SemiBold,
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
                         contentDescription = null,
-                        tint = Color.White,
+                        tint = MoeInkDark,
                         modifier = Modifier.size(16.dp),
                     )
                 }

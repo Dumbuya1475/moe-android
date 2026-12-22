@@ -273,15 +273,16 @@ class MoeOnboardingFlowTest {
         composeTestRule.onNodeWithTag("reading_audio_circle_button").performClick()
         composeTestRule.waitForIdle()
 
-        // 2. Solo Check mode -> Next Word marks words as Known; tapping a word marks Needs Help (NOT Known)
+        // 2. Solo Check mode -> Skip Word does NOT mark words pronounced; only mic check marks them!
         composeTestRule.onNodeWithTag("reading_mode_solo_check").performClick()
-        waitForTag("solo_next_word_button")
+        waitForTag("solo_target_word_card")
+        composeTestRule.onNodeWithTag("solo_mic_button").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithTag("solo_next_word_button").performScrollTo().performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("solo_known_count_badge")
             .performScrollTo()
             .assertIsDisplayed()
-            .assertTextContains("Known: 1/", substring = true)
+            .assertTextContains("Pronounced: 0/", substring = true)
 
         // Tapping a word in Solo Check speaks it for help and marks it NOT Known
         composeTestRule.onNodeWithTag("reading_passage_text").performScrollTo().performClick()

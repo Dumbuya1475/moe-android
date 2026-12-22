@@ -12,6 +12,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
+import com.example.audio.GeminiVoiceAndListeningEngine
 import com.example.data.LearningAgeTier
 import com.example.data.MoeLearningExtrasEngine
 import com.example.data.MoePreferencesRepository
@@ -362,5 +363,23 @@ class MoeChildProgressAndExtrasTest {
         composeTestRule.onNodeWithTag("weekly_metric_activities").performScrollTo().performClick()
         composeTestRule.onNodeWithTag("weekly_bar_day_6").performScrollTo().performClick()
         composeTestRule.onNodeWithTag("weekly_selected_day_banner").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun `gemini audio wav encoder and decoder preserve 16-bit pcm payload and sample rate`() {
+        val samplePcm = ByteArray(1600) { i -> (i % 127).toByte() }
+        val wav = GeminiVoiceAndListeningEngine.encodePcm16ToWav(samplePcm, sampleRateHz = 16000)
+        assertEquals(44 + samplePcm.size, wav.size)
+        assertEquals('R'.code.toByte(), wav[0])
+        assertEquals('W'.code.toByte(), wav[8])
+
+        val (decodedPcm, decodedRate) = GeminiVoiceAndListeningEngine.decodeAudioToPcm16(wav, "audio/wav")
+        assertEquals(16000, decodedRate)
+        assertEquals(samplePcm.size, decodedPcm.size)
+        assertEquals(samplePcm[42], decodedPcm[42])
+
+        val (rawPcm, rawRate) = GeminiVoiceAndListeningEngine.decodeAudioToPcm16(samplePcm, "audio/L16;rate=24000")
+        assertEquals(24000, rawRate)
+        assertEquals(samplePcm.size, rawPcm.size)
     }
 }
