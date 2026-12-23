@@ -200,6 +200,7 @@ fun ChildReadingScreen(
     onRemovePracticeWord: (String) -> Unit = {},
     onMarkWordKnown: (String) -> Unit = {},
     onMarkWordNeedsHelp: (String) -> Unit = {},
+    onRecordSoloCheckResult: (Boolean) -> Unit = {},
     onOpenSpellingPractice: () -> Unit = {},
     onRateStory: (stars: Int, comment: String) -> Unit = { _, _ -> },
 ) {
@@ -699,6 +700,7 @@ fun ChildReadingScreen(
                     onRemovePracticeWord = onRemovePracticeWord,
                     onMarkWordKnown = onMarkWordKnown,
                     onMarkWordNeedsHelp = onMarkWordNeedsHelp,
+                    onRecordSoloCheckResult = onRecordSoloCheckResult,
                     onOpenSpellingPractice = {
                         audio.stopVoice()
                         visualAloudPlaying = false
@@ -844,6 +846,7 @@ private fun ReadingStoryPageBody(
     onRemovePracticeWord: (String) -> Unit,
     onMarkWordKnown: (String) -> Unit,
     onMarkWordNeedsHelp: (String) -> Unit,
+    onRecordSoloCheckResult: (Boolean) -> Unit = {},
     onOpenSpellingPractice: () -> Unit,
     onAwardStar: () -> Unit,
 ) {
@@ -985,6 +988,12 @@ private fun ReadingStoryPageBody(
                             } else {
                                 audio.playEffect(SoundEffectType.GENTLE_BOOP)
                             }
+                            val sentenceRatio = if (tokens.isNotEmpty()) {
+                                evaluation.matchedIndices.size.toFloat() / tokens.size.toFloat()
+                            } else {
+                                0f
+                            }
+                            onRecordSoloCheckResult(sentenceRatio >= 0.6f)
                             wordFeedbackIsWarning = evaluation.matchedIndices.size < tokens.size
                             wordFeedbackMessage = evaluation.feedback
                         }.onFailure { err ->
@@ -1002,6 +1011,7 @@ private fun ReadingStoryPageBody(
                         )
                         isSoloChecking = false
                         evalResult.onSuccess { evaluation ->
+                            onRecordSoloCheckResult(evaluation.pronounced)
                             if (evaluation.pronounced) {
                                 audio.playEffect(SoundEffectType.SPARKLE_SUCCESS)
                                 if (targetIdx !in soloHelpTappedIndices) {

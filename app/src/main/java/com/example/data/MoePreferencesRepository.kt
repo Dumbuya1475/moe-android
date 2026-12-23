@@ -67,6 +67,11 @@ data class ChildProgress(
     val completedStoryIds: Set<String> = emptySet(),
     val completedWordPackIds: Set<String> = emptySet(),
     val unlockedStickerIds: Set<String> = emptySet(),
+    val soloCheckRecentResults: List<Boolean> = emptyList(),
+    val soloCheckCurrentStreak: Int = 0,
+    val soloCheckBestStreak: Int = 0,
+    val soloCheckCorrectCount: Int = 0,
+    val soloCheckAttemptCount: Int = 0,
 ) {
     /**
      * Effective streak accounting for missed days without overwriting stored history.
@@ -464,6 +469,30 @@ class MoePreferencesRepository(private val context: Context) {
                     today = today,
                     yesterday = yesterday,
                     activityDelta = 1,
+                )
+            }
+        }
+    }
+
+    suspend fun recordSoloCheckResult(passed: Boolean) {
+        context.moeDataStore.edit { prefs ->
+            val childId = resolveTargetChildId(prefs)
+            val today = todayDayKey()
+            val yesterday = yesterdayDayKey()
+            editChildProgress(prefs, childId) { prog ->
+                val updatedRecent = (prog.soloCheckRecentResults + passed).takeLast(12)
+                val nextStreak = if (passed) prog.soloCheckCurrentStreak + 1 else 0
+                recordDailyHabit(
+                    prog = prog.copy(
+                        soloCheckRecentResults = updatedRecent,
+                        soloCheckCurrentStreak = nextStreak,
+                        soloCheckBestStreak = maxOf(prog.soloCheckBestStreak, nextStreak),
+                        soloCheckCorrectCount = prog.soloCheckCorrectCount + if (passed) 1 else 0,
+                        soloCheckAttemptCount = prog.soloCheckAttemptCount + 1,
+                    ),
+                    today = today,
+                    yesterday = yesterday,
+                    activityDelta = if (passed) 1 else 0,
                 )
             }
         }
@@ -1224,8 +1253,17 @@ class MoePreferencesRepository(private val context: Context) {
                             dailyMinutesByDay = decodeIntMap(obj.optString("dailyMinutesByDayJson")),
                             dailyActivityByDay = decodeIntMap(obj.optString("dailyActivityByDayJson")),
                             completedStoryIds = decodeStringList(obj.optString("completedStoriesJson")).toSet(),
-                            completedWordPackIds = decodeStringList(obj.optString("completedPacksJson")).toSet(),
+                            completedWordPackIds = decodeStringList(obj.optString("completedWordPacksJson")).ifEmpty {
+                                decodeStringList(obj.optString("completedPacksJson"))
+                            }.toSet(),
                             unlockedStickerIds = decodeStringList(obj.optString("unlockedStickersJson")).toSet(),
+                            soloCheckRecentResults = decodeStringList(obj.optString("soloCheckRecentJson"))
+                                .mapNotNull { it.toBooleanStrictOrNull() }
+                                .takeLast(12),
+                            soloCheckCurrentStreak = obj.optInt("soloCheckCurrentStreak", 0),
+                            soloCheckBestStreak = obj.optInt("soloCheckBestStreak", 0),
+                            soloCheckCorrectCount = obj.optInt("soloCheckCorrectCount", 0),
+                            soloCheckAttemptCount = obj.optInt("soloCheckAttemptCount", 0),
                         ),
                     )
                 }
@@ -1262,6 +1300,11 @@ class MoePreferencesRepository(private val context: Context) {
                     put("completedStoriesJson", encodeStringList(p.completedStoryIds.toList()))
                     put("completedPacksJson", encodeStringList(p.completedWordPackIds.toList()))
                     put("unlockedStickersJson", encodeStringList(p.unlockedStickerIds.toList()))
+                    put("soloCheckRecentJson", encodeStringList(p.soloCheckRecentResults.map { it.toString() }))
+                    put("soloCheckCurrentStreak", p.soloCheckCurrentStreak)
+                    put("soloCheckBestStreak", p.soloCheckBestStreak)
+                    put("soloCheckCorrectCount", p.soloCheckCorrectCount)
+                    put("soloCheckAttemptCount", p.soloCheckAttemptCount)
                 },
             )
         }
@@ -1342,6 +1385,19 @@ class MoePreferencesRepository(private val context: Context) {
                         mathAttemptCount = maxOf(cur.mathAttemptCount, remote.mathAttemptCount),
                         detectiveCorrectCount = maxOf(cur.detectiveCorrectCount, remote.detectiveCorrectCount),
                         detectiveAttemptCount = maxOf(cur.detectiveAttemptCount, remote.detectiveAttemptCount),
+                        soloCheckCorrectCount = maxOf(cur.soloCheckCorrectCount, remote.soloCheckCorrectCount),
+                        soloCheckAttemptCount = maxOf(cur.soloCheckAttemptCount, remote.soloCheckAttemptCount),
+                        soloCheckBestStreak = maxOf(cur.soloCheckBestStreak, remote.soloCheckBestStreak),
+                        soloCheckCurrentStreak = if (remote.soloCheckAttemptCount > cur.soloCheckAttemptCount) {
+                            remote.soloCheckCurrentStreak
+                        } else {
+                            cur.soloCheckCurrentStreak
+                        },
+                        soloCheckRecentResults = if (remote.soloCheckAttemptCount > cur.soloCheckAttemptCount) {
+                            remote.soloCheckRecentResults
+                        } else {
+                            cur.soloCheckRecentResults
+                        },
                         bookmarkedStoryIds = cur.bookmarkedStoryIds + remote.bookmarkedStoryIds,
                         knownReadingWords = cur.knownReadingWords + remote.knownReadingWords,
                         practiceSpellingWords = cur.practiceSpellingWords + remote.practiceSpellingWords,

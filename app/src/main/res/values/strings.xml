@@ -526,4 +526,21 @@
     <string name="spelling_saved_offline_badge">Saved Offline</string>
     <string name="spelling_save_audio_btn">Save Audio</string>
     <string name="spelling_saving_audio">Saving\u2026</string>
+
+    <!-- Adaptive Literacy & Numeracy Quiz -->
+    <string name="tile_adaptive_quiz">Smart Quiz</string>
+    <string name="tile_adaptive_quiz_sub">%1$s · Reading &amp; Math</string>
+    <string name="adaptive_quiz_title">Smart Adaptive Quiz</string>
+    <string name="adaptive_quiz_subtitle_child">Tuned for %1$s from Solo Check</string>
+    <string name="adaptive_quiz_subtitle_default">Adjusts to your reading streak &amp; accuracy</string>
+    <string name="adaptive_quiz_tier_label">Difficulty: %1$s</string>
+    <string name="adaptive_quiz_hear_btn">Hear Question</string>
+    <string name="adaptive_quiz_hint_btn">Krio Hint</string>
+    <string name="adaptive_quiz_correct">Awesome! %1$s</string>
+    <string name="adaptive_quiz_try_again">Good try! Check the hint or pick another answer.</string>
+    <string name="adaptive_quiz_shuffle_btn">Shuffle</string>
+    <string name="adaptive_quiz_streak_pill">Streak %1$d</string>
+    <string name="adaptive_quiz_solo_accuracy">Solo Check accuracy: %1$d%% (last %2$d)</string>
+    <string name="adaptive_quiz_session_score">Quiz: %1$d/%2$d · Run %3$d</string>
+    <string name="math_solo_tuned_chip">Solo Check level: %1$s (%2$s)</string>
 </resources>

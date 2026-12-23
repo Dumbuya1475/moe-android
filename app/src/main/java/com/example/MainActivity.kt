@@ -258,6 +258,7 @@ class MainActivity : ComponentActivity() {
                                     onRemovePracticeWord = viewModel::removePracticeWord,
                                     onMarkWordKnown = viewModel::markWordKnown,
                                     onMarkWordNeedsHelp = viewModel::markWordNeedsHelp,
+                                    onRecordSoloCheckResult = viewModel::recordSoloCheckResult,
                                     onOpenSpellingPractice = viewModel::openSpellingPracticeFromReading,
                                     onRateStory = { stars, comment ->
                                         val childName = uiState.session.activeChild?.firstName ?: "Young Reader"

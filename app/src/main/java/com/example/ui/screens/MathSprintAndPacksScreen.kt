@@ -67,7 +67,9 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.audio.LocalMoeAudio
 import com.example.audio.SoundEffectType
+import com.example.data.ChildProgress
 import com.example.data.LearningAgeTier
+import com.example.data.MoeAdaptiveQuizEngine
 import com.example.data.MoeLearningExtrasEngine
 import com.example.data.MoeStickersCatalog
 import com.example.data.OfflineWordPack
@@ -98,10 +100,15 @@ fun MathSprintScreen(
     mathAttemptCount: Int,
     onRecordMathAnswer: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    soloCheckProgress: ChildProgress? = null,
 ) {
     val audio = LocalMoeAudio.current
-    var selectedTier by rememberSaveable(activeChildAge) {
-        mutableStateOf(LearningAgeTier.fromChildAge(activeChildAge))
+    val soloReadiness = remember(activeChildAge, soloCheckProgress?.soloCheckRecentResults, soloCheckProgress?.soloCheckCurrentStreak) {
+        soloCheckProgress?.let { MoeAdaptiveQuizEngine.resolveSoloCheckReadiness(activeChildAge, it) }
+    }
+    val initialTier = soloReadiness?.adaptiveTier ?: LearningAgeTier.fromChildAge(activeChildAge)
+    var selectedTier by rememberSaveable(activeChildAge, initialTier) {
+        mutableStateOf(initialTier)
     }
     var problemIdx by rememberSaveable { mutableIntStateOf(0) }
     var roundSeed by rememberSaveable { mutableIntStateOf(0) }
@@ -161,6 +168,27 @@ fun MathSprintScreen(
                         stars = totalStars,
                         label = stringResource(R.string.games_score_label, totalStars),
                     )
+                }
+            }
+
+            if (soloReadiness != null && soloReadiness.recentAttempts > 0) {
+                item {
+                    Surface(
+                        color = MoeMatchMint.copy(alpha = 0.22f),
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier.testTag("math_solo_tuned_chip"),
+                    ) {
+                        Text(
+                            text = stringResource(
+                                R.string.math_solo_tuned_chip,
+                                soloReadiness.adaptiveTier.shortLabel,
+                                soloReadiness.badgeLabel,
+                            ),
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = MoeNavy,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        )
+                    }
                 }
             }
 

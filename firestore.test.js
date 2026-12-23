@@ -55,6 +55,11 @@ function validChildPayload() {
     mathAttemptCount: 6,
     detectiveCorrectCount: 4,
     detectiveAttemptCount: 4,
+    soloCheckRecentResults: [true, true, true, false, true],
+    soloCheckCurrentStreak: 1,
+    soloCheckBestStreak: 3,
+    soloCheckCorrectCount: 4,
+    soloCheckAttemptCount: 5,
     dailyMinutesUsed: 14,
     dailyBonusMinutes: 0,
     lastActiveDayKey: "2026-12-22",
@@ -169,6 +174,12 @@ test("invalid payloads and id field injection are rejected", async () => {
     db.doc("users/parentA/children/child-avatar-too-big").set({
       ...validChildPayload(),
       avatarBase64: "A".repeat(76000),
+    }),
+  );
+  await assertFails(
+    db.doc("users/parentA/children/child-solo-too-long").set({
+      ...validChildPayload(),
+      soloCheckRecentResults: Array(15).fill(true),
     }),
   );
 });

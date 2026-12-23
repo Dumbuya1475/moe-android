@@ -506,6 +506,12 @@ class MoeViewModel(
         }
     }
 
+    fun recordSoloCheckResult(passed: Boolean) {
+        viewModelScope.launch {
+            repository.recordSoloCheckResult(passed)
+        }
+    }
+
     fun toggleInstalledWordPack(packId: String) {
         viewModelScope.launch {
             repository.toggleInstalledWordPack(packId)

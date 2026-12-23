@@ -52,6 +52,7 @@ import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.PlayCircleOutline
+import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.material.icons.rounded.Style
@@ -103,6 +104,7 @@ import com.example.data.BedtimeClockHelper
 import com.example.data.BuddyMessage
 import com.example.data.DailyMissionAction
 import com.example.data.MoeAdaptivePathEngine
+import com.example.data.MoeAdaptiveQuizEngine
 import com.example.data.MoeLearningExtrasEngine
 import com.example.data.MoeStickersCatalog
 import com.example.data.MoeStory
@@ -144,6 +146,7 @@ enum class ChildGamesDestination {
     MEDIA_DETECTIVE,
     MATH_SPRINT,
     WORD_PACKS,
+    ADAPTIVE_QUIZ,
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -406,6 +409,9 @@ fun ChildShellScreen(
                         audio.playEffect(SoundEffectType.TAP_POP)
                         onOpenGamesDestination(ChildGamesDestination.WORD_PACKS)
                     },
+                    onOpenAdaptiveQuiz = {
+                        onOpenGamesDestination(ChildGamesDestination.ADAPTIVE_QUIZ)
+                    },
                     onOpenMiTicha = {
                         audio.playEffect(SoundEffectType.TAP_POP)
                         onSelectChildTab(ChildTab.MITICHA, false)
@@ -447,6 +453,16 @@ fun ChildShellScreen(
                         activeChildAge = activeChild?.age,
                         mathCorrectCount = activeProgress.mathCorrectCount,
                         mathAttemptCount = activeProgress.mathAttemptCount,
+                        soloCheckProgress = activeProgress,
+                        onRecordMathAnswer = onRecordMathAnswer,
+                        modifier = contentModifier,
+                    )
+                    ChildGamesDestination.ADAPTIVE_QUIZ -> AdaptiveQuizScreen(
+                        totalStars = activeProgress.gameStars,
+                        activeChildName = activeChild?.firstName,
+                        activeChildAge = activeChild?.age,
+                        progress = activeProgress,
+                        onAwardStar = onAwardGameStar,
                         onRecordMathAnswer = onRecordMathAnswer,
                         modifier = contentModifier,
                     )
@@ -543,6 +559,14 @@ fun ChildShellScreen(
                         .testTag("menu_word_packs"),
                 )
                 ListItem(
+                    headlineContent = { Text(stringResource(R.string.tile_adaptive_quiz)) },
+                    leadingContent = { Icon(Icons.Rounded.Psychology, contentDescription = null) },
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { onOpenGamesDestination(ChildGamesDestination.ADAPTIVE_QUIZ) }
+                        .testTag("menu_adaptive_quiz"),
+                )
+                ListItem(
                     headlineContent = {
                         Text(
                             "${stringResource(R.string.sticker_book_title)} (${activeProgress.unlockedStickerIds.size}/${MoeStickersCatalog.allStickers.size})",
@@ -615,6 +639,7 @@ private fun ChildHomeContent(
     onOpenMediaDetective: () -> Unit,
     onOpenMathSprint: () -> Unit,
     onOpenWordPacks: () -> Unit,
+    onOpenAdaptiveQuiz: () -> Unit = {},
     onOpenMiTicha: () -> Unit,
     onOpenReading: (MoeStory) -> Unit,
     onOpenStickerBook: () -> Unit = {},
@@ -1052,6 +1077,28 @@ private fun ChildHomeContent(
                         onClick = onOpenWordPacks,
                         testTag = "tile_word_packs",
                         modifier = Modifier.weight(1f),
+                    )
+                }
+
+                val quizReadiness = remember(activeChild?.age, activeProgress.soloCheckRecentResults, activeProgress.soloCheckCurrentStreak) {
+                    MoeAdaptiveQuizEngine.resolveSoloCheckReadiness(activeChild?.age, activeProgress)
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    ChildLearningTile(
+                        title = stringResource(R.string.tile_adaptive_quiz),
+                        subtitle = stringResource(
+                            R.string.tile_adaptive_quiz_sub,
+                            quizReadiness.badgeLabel,
+                        ),
+                        badgeColor = MoeTileLavender,
+                        pictureId = "star",
+                        icon = Icons.Rounded.Psychology,
+                        onClick = onOpenAdaptiveQuiz,
+                        testTag = "tile_adaptive_quiz",
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }
