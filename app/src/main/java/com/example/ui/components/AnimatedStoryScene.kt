@@ -88,6 +88,7 @@ fun AnimatedStoryPageHero(
     page: StoryPage,
     storyTitle: String,
     isSpeaking: Boolean,
+    coverFilePath: String? = null,
     modifier: Modifier = Modifier,
 ) {
     val audio = LocalMoeAudio.current
@@ -149,9 +150,10 @@ fun AnimatedStoryPageHero(
             }
             .testTag("reading_animated_scene"),
     ) {
-        // Living Ken-Burns backdrop matched to this story
-        Image(
-            painter = painterResource(id = coverResId),
+        // Living Ken-Burns backdrop matched to this story (supports custom family cover files)
+        MoeStoryCoverImage(
+            coverResId = coverResId,
+            coverFilePath = coverFilePath,
             contentDescription = "$storyTitle: ${page.sceneCaption}",
             contentScale = ContentScale.Crop,
             modifier = Modifier

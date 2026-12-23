@@ -39,7 +39,9 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.BookmarkAdded
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.OfflinePin
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.TouchApp
@@ -56,10 +58,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -831,6 +835,17 @@ private fun SpellingSprintBoard(
         if (current.missingLetter in baseVowels) baseVowels else baseVowels + current.missingLetter
     }
     val isSolved = selectedVowel == current.missingLetter
+    val scope = rememberCoroutineScope()
+    var audioCacheRevision by remember { mutableIntStateOf(0) }
+    var isCachingList by remember { mutableStateOf(false) }
+    var cacheStatusText by remember { mutableStateOf<String?>(null) }
+    val isCurrentWordCached by produceState(
+        initialValue = false,
+        key1 = current.fullWord,
+        key2 = audioCacheRevision,
+    ) {
+        value = audio.listeningEngine.isClipCached(current.fullWord, slowPace = false)
+    }
 
     val picPop = remember { Animatable(1f) }
     LaunchedEffect(pictureTapKey) {
@@ -1088,7 +1103,40 @@ private fun SpellingSprintBoard(
                             )
                         }
 
-                        Spacer(modifier = Modifier.height(18.dp))
+                        if (isCurrentWordCached || cacheStatusText != null) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Surface(
+                                color = MoeMatchMint.copy(alpha = 0.25f),
+                                shape = RoundedCornerShape(50),
+                                border = BorderStroke(1.dp, MoeProgressGreen),
+                                modifier = Modifier
+                                    .semantics(mergeDescendants = true) {}
+                                    .testTag("spelling_saved_offline_badge"),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.OfflinePin,
+                                        contentDescription = null,
+                                        tint = MoeProgressGreen,
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text(
+                                        text = cacheStatusText ?: stringResource(R.string.spelling_saved_offline_badge),
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                        ),
+                                        color = MoeNavy,
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(14.dp))
 
                         FlowRow(
                             modifier = Modifier.fillMaxWidth(),
@@ -1108,6 +1156,51 @@ private fun SpellingSprintBoard(
                                 Icon(Icons.AutoMirrored.Rounded.VolumeUp, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(stringResource(R.string.btn_hear_word), color = Color.White)
+                            }
+
+                            OutlinedButton(
+                                onClick = {
+                                    if (isCachingList) return@OutlinedButton
+                                    isCachingList = true
+                                    val wordsToCache = activeDeck.map { it.fullWord }.distinct()
+                                    cacheStatusText = "0/${wordsToCache.size}"
+                                    scope.launch {
+                                        val res = audio.listeningEngine.precacheStoryAudio(
+                                            pageTexts = wordsToCache,
+                                            onProgress = { done, total ->
+                                                cacheStatusText = "$done/$total"
+                                            },
+                                        )
+                                        isCachingList = false
+                                        audioCacheRevision++
+                                        cacheStatusText = if (res.isSuccess) null else "Offline save paused"
+                                    }
+                                },
+                                enabled = !isCachingList && activeDeck.isNotEmpty(),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("spelling_save_audio_btn"),
+                            ) {
+                                Icon(
+                                    imageVector = if (isCurrentWordCached && !isCachingList) {
+                                        Icons.Rounded.OfflinePin
+                                    } else {
+                                        Icons.Rounded.Download
+                                    },
+                                    contentDescription = null,
+                                    tint = if (isCurrentWordCached) MoeProgressGreen else MoeNavy,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = if (isCachingList) {
+                                        stringResource(R.string.spelling_saving_audio)
+                                    } else {
+                                        stringResource(R.string.spelling_save_audio_btn)
+                                    },
+                                    color = MoeNavy,
+                                )
                             }
 
                             OutlinedButton(

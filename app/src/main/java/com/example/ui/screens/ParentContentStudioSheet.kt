@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -19,12 +22,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -48,7 +54,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -57,11 +66,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.audio.LocalMoeAudio
+import com.example.data.AiStoryStudioGenerator
 import com.example.data.CustomStory
 import com.example.data.CustomStoryPage
 import com.example.data.CustomWordList
 import com.example.data.MoeStory
 import com.example.data.SkillCategory
+import com.example.ui.components.MoeStoryCoverImage
 import com.example.ui.theme.MoeAmberAccent
 import com.example.ui.theme.MoeBorderSubtle
 import com.example.ui.theme.MoeInkDark
@@ -218,12 +229,46 @@ private fun CustomStoriesStudioSection(
     onSaveCustomStory: (CustomStory) -> Unit,
     onDeleteCustomStory: (String) -> Unit,
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    var storyIdea by remember { mutableStateOf("") }
     var title by remember { mutableStateOf("") }
+    var summary by remember { mutableStateOf("") }
+    var takeaway by remember { mutableStateOf("") }
     var page1Text by remember { mutableStateOf("") }
+    var page1Krio by remember { mutableStateOf("") }
     var page1Word by remember { mutableStateOf("") }
+    var page1Def by remember { mutableStateOf("") }
     var page2Text by remember { mutableStateOf("") }
+    var page2Krio by remember { mutableStateOf("") }
+    var page2Word by remember { mutableStateOf("") }
+    var page2Def by remember { mutableStateOf("") }
+    var page3Text by remember { mutableStateOf("") }
+    var page3Krio by remember { mutableStateOf("") }
+    var coverFilePath by remember { mutableStateOf<String?>(null) }
     var selectedCategory by remember { mutableStateOf(SkillCategory.VALUES) }
+
+    var isDraftingAi by remember { mutableStateOf(false) }
+    var isGeneratingCover by remember { mutableStateOf(false) }
+    var aiErrorMsg by remember { mutableStateOf<String?>(null) }
     var savedMsg by remember { mutableStateOf<String?>(null) }
+
+    val coverPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val savedPath = AiStoryStudioGenerator.copyPickedCoverToStorage(context, uri)
+                if (savedPath != null) {
+                    coverFilePath = savedPath
+                    aiErrorMsg = null
+                } else {
+                    aiErrorMsg = "Could not load selected cover image."
+                }
+            }
+        }
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
@@ -231,6 +276,175 @@ private fun CustomStoriesStudioSection(
             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
             color = MoeInkDark,
         )
+
+        // AI Story Draft Assistant card
+        Surface(
+            color = MoeLavenderChip.copy(alpha = 0.5f),
+            border = BorderStroke(1.dp, MoeBorderSubtle),
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier.padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = MoeAmberAccent, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.studio_ai_draft_heading),
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = MoeNavy,
+                    )
+                }
+                OutlinedTextField(
+                    value = storyIdea,
+                    onValueChange = {
+                        storyIdea = it
+                        aiErrorMsg = null
+                    },
+                    label = { Text(stringResource(R.string.studio_ai_topic_hint)) },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("studio_ai_topic_input"),
+                )
+                Button(
+                    onClick = {
+                        isDraftingAi = true
+                        aiErrorMsg = null
+                        savedMsg = null
+                        scope.launch {
+                            val result = AiStoryStudioGenerator.generateStoryDraft(
+                                topic = storyIdea.ifBlank { title },
+                                category = selectedCategory,
+                            )
+                            isDraftingAi = false
+                            result.onSuccess { draft ->
+                                title = draft.title
+                                summary = draft.summary
+                                takeaway = draft.takeaway
+                                val p1 = draft.pages.getOrNull(0)
+                                val p2 = draft.pages.getOrNull(1)
+                                val p3 = draft.pages.getOrNull(2)
+                                page1Text = p1?.text.orEmpty()
+                                page1Krio = p1?.krioText.orEmpty()
+                                page1Word = p1?.highlightWord.orEmpty()
+                                page1Def = p1?.highlightDefinition.orEmpty()
+                                page2Text = p2?.text.orEmpty()
+                                page2Krio = p2?.krioText.orEmpty()
+                                page2Word = p2?.highlightWord.orEmpty()
+                                page2Def = p2?.highlightDefinition.orEmpty()
+                                page3Text = p3?.text.orEmpty()
+                                page3Krio = p3?.krioText.orEmpty()
+                                savedMsg = "AI draft ready with Krio lines! Review and save below."
+                            }.onFailure { err ->
+                                aiErrorMsg = err.localizedMessage ?: "Could not draft story right now."
+                            }
+                        }
+                    },
+                    enabled = !isDraftingAi && (storyIdea.isNotBlank() || title.isNotBlank()),
+                    colors = ButtonDefaults.buttonColors(containerColor = MoeNavy),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("studio_ai_draft_btn"),
+                ) {
+                    if (isDraftingAi) {
+                        CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(stringResource(R.string.studio_ai_drafting), color = Color.White)
+                    } else {
+                        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(stringResource(R.string.studio_ai_draft_btn), color = Color.White, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+
+        // Custom Cover preview & controls (AI Cover OR Device Photo Picker)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            MoeStoryCoverImage(
+                coverResId = R.drawable.img_ola_ball_1797478454164,
+                coverFilePath = coverFilePath,
+                contentDescription = stringResource(R.string.studio_cover_preview_cd),
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(72.dp)
+                    .clip(RoundedCornerShape(12.dp)),
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        isGeneratingCover = true
+                        aiErrorMsg = null
+                        scope.launch {
+                            val result = AiStoryStudioGenerator.generateStoryCoverPng(
+                                context = context,
+                                title = title.ifBlank { storyIdea },
+                                summary = summary.ifBlank { page1Text },
+                            )
+                            isGeneratingCover = false
+                            result.onSuccess { path ->
+                                coverFilePath = path
+                            }.onFailure { err ->
+                                aiErrorMsg = err.localizedMessage ?: "Cover generation failed."
+                            }
+                        }
+                    },
+                    enabled = !isGeneratingCover && (title.isNotBlank() || storyIdea.isNotBlank()),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("studio_generate_cover_btn"),
+                ) {
+                    if (isGeneratingCover) {
+                        CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(16.dp), color = MoeNavy)
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(stringResource(R.string.studio_generating_cover), color = MoeNavy, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    } else {
+                        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = MoeAmberAccent, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(stringResource(R.string.studio_generate_cover_btn), color = MoeNavy, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                OutlinedButton(
+                    onClick = {
+                        coverPickerLauncher.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                        )
+                    },
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("studio_pick_cover_btn"),
+                ) {
+                    Icon(Icons.Rounded.Image, contentDescription = null, tint = MoeNavy, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(stringResource(R.string.studio_pick_cover_btn), color = MoeNavy, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+
+        if (aiErrorMsg != null) {
+            Text(
+                text = aiErrorMsg!!,
+                style = MaterialTheme.typography.bodySmall,
+                color = MoeMatchCoral,
+            )
+        }
+
         OutlinedTextField(
             value = title,
             onValueChange = {
@@ -271,6 +485,14 @@ private fun CustomStoriesStudioSection(
                 .testTag("studio_story_page1_input"),
         )
         OutlinedTextField(
+            value = page1Krio,
+            onValueChange = { page1Krio = it },
+            label = { Text(stringResource(R.string.studio_page_krio_optional_hint)) },
+            minLines = 1,
+            maxLines = 3,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
             value = page1Word,
             onValueChange = { page1Word = it },
             label = { Text(stringResource(R.string.studio_highlight_word_hint)) },
@@ -289,10 +511,32 @@ private fun CustomStoriesStudioSection(
             onClick = {
                 val pages = buildList {
                     if (page1Text.isNotBlank()) {
-                        add(CustomStoryPage(text = page1Text.trim(), highlightWord = page1Word.trim()))
+                        add(
+                            CustomStoryPage(
+                                text = page1Text.trim(),
+                                krioText = page1Krio.trim().ifBlank { null },
+                                highlightWord = page1Word.trim(),
+                                highlightDefinition = page1Def.trim(),
+                            ),
+                        )
                     }
                     if (page2Text.isNotBlank()) {
-                        add(CustomStoryPage(text = page2Text.trim()))
+                        add(
+                            CustomStoryPage(
+                                text = page2Text.trim(),
+                                krioText = page2Krio.trim().ifBlank { null },
+                                highlightWord = page2Word.trim(),
+                                highlightDefinition = page2Def.trim(),
+                            ),
+                        )
+                    }
+                    if (page3Text.isNotBlank()) {
+                        add(
+                            CustomStoryPage(
+                                text = page3Text.trim(),
+                                krioText = page3Krio.trim().ifBlank { null },
+                            ),
+                        )
                     }
                 }
                 if (title.isNotBlank() && pages.isNotEmpty()) {
@@ -300,13 +544,27 @@ private fun CustomStoriesStudioSection(
                         CustomStory(
                             title = title.trim(),
                             category = selectedCategory,
+                            summary = summary.trim(),
+                            takeaway = takeaway.trim().ifBlank { "Reading together builds strong minds!" },
                             pages = pages,
+                            coverFilePath = coverFilePath,
                         ),
                     )
+                    storyIdea = ""
                     title = ""
+                    summary = ""
+                    takeaway = ""
                     page1Text = ""
+                    page1Krio = ""
                     page1Word = ""
+                    page1Def = ""
                     page2Text = ""
+                    page2Krio = ""
+                    page2Word = ""
+                    page2Def = ""
+                    page3Text = ""
+                    page3Krio = ""
+                    coverFilePath = null
                     savedMsg = "Family story saved! It's now in Child Library."
                 }
             },
@@ -345,9 +603,23 @@ private fun CustomStoriesStudioSection(
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        MoeStoryCoverImage(
+                            coverResId = R.drawable.img_ola_ball_1797478454164,
+                            coverFilePath = s.coverFilePath,
+                            contentDescription = s.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(8.dp)),
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(s.title, style = MaterialTheme.typography.titleSmall, color = MoeInkDark)
-                            Text("${s.pages.size} page(s) · ${s.category.name.lowercase().replaceFirstChar { it.uppercase() }}", style = MaterialTheme.typography.bodySmall, color = MoeInkMuted)
+                            Text(
+                                "${s.pages.size} page(s) · ${s.category.name.lowercase().replaceFirstChar { it.uppercase() }}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MoeInkMuted,
+                            )
                         }
                         IconButton(onClick = { onDeleteCustomStory(s.id) }) {
                             Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete story", tint = MoeInkMuted)

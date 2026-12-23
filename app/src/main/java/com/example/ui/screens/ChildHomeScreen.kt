@@ -99,17 +99,22 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.audio.LocalMoeAudio
 import com.example.audio.SoundEffectType
+import com.example.data.BedtimeClockHelper
 import com.example.data.BuddyMessage
+import com.example.data.DailyMissionAction
+import com.example.data.MoeAdaptivePathEngine
 import com.example.data.MoeLearningExtrasEngine
 import com.example.data.MoeStickersCatalog
 import com.example.data.MoeStory
 import com.example.data.MoeUserSession
 import com.example.ui.ChildTab
+import com.example.ui.components.AdaptiveDailyPathCard
 import com.example.ui.components.AnimatedStarCounterPill
 import com.example.ui.components.BedtimeLockScreen
 import com.example.ui.components.DieCutStickerBadge
 import com.example.ui.components.ExplorerLevelAndBadgesCard
 import com.example.ui.components.InteractiveWordPicture
+import com.example.ui.components.MoeStoryCoverImage
 import com.example.ui.components.ReadingStreakSummaryCard
 import com.example.ui.components.SparkleBurstOverlay
 import com.example.ui.components.StickerBookSheet
@@ -172,6 +177,7 @@ fun ChildShellScreen(
     onGrantExtraMinutes: () -> Unit = {},
     onRemovePracticeWord: (String) -> Unit = {},
     onAskMiTicha: (String) -> Unit,
+    onAskMiTichaWithAudio: (ByteArray) -> Unit = {},
     onOpenMenu: () -> Unit,
     onCloseMenu: () -> Unit,
     onSwitchToParent: () -> Unit,
@@ -188,7 +194,14 @@ fun ChildShellScreen(
     val isGoalReached = activeChild != null &&
         activeChild.bedtimeLockEnabled &&
         activeProgress.dailyMinutesUsed >= goalTotal
-    val showBedtimeLock = isBedtimePreviewForced || isGoalReached
+    val isBedtimeHoursActive = activeChild != null &&
+        activeChild.bedtimeLockEnabled &&
+        BedtimeClockHelper.isBedtimeRightNow(
+            startHour = session.bedtimeStartHour,
+            endHour = session.bedtimeEndHour,
+        )
+    val showBedtimeLock = isBedtimePreviewForced ||
+        (!bedtimeParentUnlocked && (isGoalReached || isBedtimeHoursActive))
 
     LaunchedEffect(activeChild?.id, showBedtimeLock) {
         if (!showBedtimeLock && activeChild != null) {
@@ -471,6 +484,7 @@ fun ChildShellScreen(
                     messages = buddyMessages,
                     isBuddyThinking = isBuddyThinking,
                     onSendQuestion = onAskMiTicha,
+                    onSendVoiceQuestion = onAskMiTichaWithAudio,
                     modifier = contentModifier,
                 )
             }
@@ -780,10 +794,9 @@ private fun ChildHomeContent(
                                 .padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Image(
-                                painter = painterResource(
-                                    id = activeBook.coverResId ?: R.drawable.img_ola_ball_1797478454164,
-                                ),
+                            MoeStoryCoverImage(
+                                coverResId = activeBook.coverResId ?: R.drawable.img_ola_ball_1797478454164,
+                                coverFilePath = activeBook.coverFilePath,
                                 contentDescription = activeBook.title,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
@@ -907,6 +920,36 @@ private fun ChildHomeContent(
         item {
             ExplorerLevelAndBadgesCard(
                 progress = activeProgress,
+                modifier = Modifier.padding(horizontal = 20.dp),
+            )
+        }
+
+        // Personalized Adaptive Daily Learning Path
+        item {
+            val missionSteps = remember(activeChild, activeProgress, allStories) {
+                MoeAdaptivePathEngine.buildDailyMission(
+                    child = activeChild,
+                    progress = activeProgress,
+                    allStories = allStories,
+                )
+            }
+            AdaptiveDailyPathCard(
+                childFirstName = activeChild?.firstName ?: "Explorer",
+                steps = missionSteps,
+                onStepClick = { step ->
+                    when (step.action) {
+                        DailyMissionAction.OPEN_STORY -> {
+                            val target = allStories.firstOrNull { it.id == step.targetStoryId }
+                                ?: allStories.firstOrNull()
+                            if (target != null) onOpenReading(target)
+                        }
+                        DailyMissionAction.OPEN_SPELLING_SPRINT -> onOpenWordGames()
+                        DailyMissionAction.OPEN_MATH_SPRINT -> onOpenMathSprint()
+                        DailyMissionAction.OPEN_MEDIA_DETECTIVE -> onOpenMediaDetective()
+                        DailyMissionAction.OPEN_WORD_PACKS -> onOpenWordPacks()
+                        DailyMissionAction.OPEN_MITICHA -> onOpenMiTicha()
+                    }
+                },
                 modifier = Modifier.padding(horizontal = 20.dp),
             )
         }
@@ -1138,10 +1181,9 @@ private fun PickStoryCard(
             .testTag("pick_story_${story.id}"),
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
-            Image(
-                painter = painterResource(
-                    id = story.coverResId ?: R.drawable.img_ola_ball_1797478454164,
-                ),
+            MoeStoryCoverImage(
+                coverResId = story.coverResId ?: R.drawable.img_ola_ball_1797478454164,
+                coverFilePath = story.coverFilePath,
                 contentDescription = story.title,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier

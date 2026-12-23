@@ -493,4 +493,37 @@
     <string name="explorer_level_title">Level %1$d \u00b7 %2$s</string>
     <string name="explorer_xp_progress">%1$d / %2$d XP to next level</string>
     <string name="explorer_level_max">Max Level \u00b7 %1$d XP earned!</string>
+
+    <!-- Adaptive Daily Learning Path -->
+    <string name="daily_path_title">%1$s\u2019s Daily Path</string>
+    <string name="daily_path_subtitle">%1$d quick steps \u00b7 ~%2$d min</string>
+
+    <!-- Family Content Studio AI Drafts & Covers -->
+    <string name="studio_ai_draft_heading">Draft with AI</string>
+    <string name="studio_ai_topic_hint">Story idea (e.g., Sharing mangoes at Bo market)</string>
+    <string name="studio_ai_draft_btn">Draft 3-Page Story</string>
+    <string name="studio_ai_drafting">Drafting story\u2026</string>
+    <string name="studio_cover_preview_cd">Story cover preview</string>
+    <string name="studio_generate_cover_btn">AI Cover</string>
+    <string name="studio_generating_cover">Drawing\u2026</string>
+    <string name="studio_pick_cover_btn">Pick Photo</string>
+    <string name="studio_page_krio_optional_hint">Page 1 Krio line (optional)</string>
+
+    <!-- MiTicha Voice Mic Input -->
+    <string name="miticha_voice_mic">Talk to MiTicha</string>
+    <string name="miticha_voice_stop">Stop listening</string>
+    <string name="miticha_voice_listening">Listening\u2026 tap Stop when you finish speaking.</string>
+
+    <!-- Bilingual Krio Story Toggle -->
+    <string name="reading_lang_english">English</string>
+    <string name="reading_lang_krio">Krio</string>
+    <string name="reading_krio_unavailable_hint">Needs internet for Krio</string>
+
+    <!-- Bedtime Hours Window -->
+    <string name="setting_bedtime_window_label">Bedtime lock hours: %1$s \u2013 %2$s</string>
+
+    <!-- Offline Spelling Sprint Audio -->
+    <string name="spelling_saved_offline_badge">Saved Offline</string>
+    <string name="spelling_save_audio_btn">Save Audio</string>
+    <string name="spelling_saving_audio">Saving\u2026</string>
 </resources>

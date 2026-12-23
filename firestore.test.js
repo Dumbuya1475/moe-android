@@ -159,4 +159,16 @@ test("invalid payloads and id field injection are rejected", async () => {
   await assertFails(
     db.doc("users/parentA/customStories/bad$id").set(validStoryPayload()),
   );
+  await assertSucceeds(
+    db.doc("users/parentA/children/child-avatar-ok").set({
+      ...validChildPayload(),
+      avatarBase64: "A".repeat(1200),
+    }),
+  );
+  await assertFails(
+    db.doc("users/parentA/children/child-avatar-too-big").set({
+      ...validChildPayload(),
+      avatarBase64: "A".repeat(76000),
+    }),
+  );
 });

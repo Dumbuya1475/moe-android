@@ -54,6 +54,7 @@ data class FirestoreChildBackup(
     val completedStoryIds: List<String> = emptyList(),
     val completedWordPackIds: List<String> = emptyList(),
     val unlockedStickerIds: List<String> = emptyList(),
+    val avatarBase64: String? = null,
     val createdAt: Timestamp? = null,
     val updatedAt: Timestamp? = null,
 )
@@ -87,6 +88,7 @@ data class CloudBackupSnapshot(
     val progressByChildId: Map<String, ChildProgress>,
     val customStories: List<CustomStory>,
     val customWordLists: List<CustomWordList>,
+    val avatarBase64ByChildId: Map<String, String> = emptyMap(),
 )
 
 enum class FirestoreOperationType {
@@ -151,6 +153,7 @@ class FirestoreSyncRepository(private val context: Context) {
                 val progress = session.progressForChild(child.id)
                 val docRef = db.collection("users").document(uid)
                     .collection("children").document(safeId)
+                val avatarB64 = AvatarSyncHelper.encodeAvatarFileToBase64(child.avatarFilePath)
                 val payload = mapOf(
                     "name" to child.name.trim().take(120).ifBlank { "Explorer" },
                     "age" to child.age.coerceIn(3, 18),
@@ -183,6 +186,7 @@ class FirestoreSyncRepository(private val context: Context) {
                     "completedStoryIds" to progress.completedStoryIds.toList().take(200),
                     "completedWordPackIds" to progress.completedWordPackIds.toList().take(100),
                     "unlockedStickerIds" to progress.unlockedStickerIds.toList().take(200),
+                    "avatarBase64" to avatarB64,
                     "createdAt" to Timestamp(child.createdAt / 1000L, 0),
                     "updatedAt" to FieldValue.serverTimestamp(),
                 ).filterValues { it != null }
@@ -195,11 +199,12 @@ class FirestoreSyncRepository(private val context: Context) {
                 val docRef = db.collection("users").document(uid)
                     .collection("customStories").document(safeId)
                 val pagesPayload = story.pages.filter { it.text.isNotBlank() }.take(10).map { p ->
-                    mapOf(
-                        "text" to p.text.trim(),
-                        "highlightWord" to p.highlightWord.trim(),
-                        "highlightDefinition" to p.highlightDefinition.trim(),
-                    )
+                    buildMap {
+                        put("text", p.text.trim())
+                        if (!p.krioText.isNullOrBlank()) put("krioText", p.krioText.trim())
+                        put("highlightWord", p.highlightWord.trim())
+                        put("highlightDefinition", p.highlightDefinition.trim())
+                    }
                 }
                 if (pagesPayload.isNotEmpty()) {
                     val payload = mapOf(
@@ -251,10 +256,14 @@ class FirestoreSyncRepository(private val context: Context) {
             val childDocs = db.collection("users").document(uid).collection("children").get().await()
             val children = mutableListOf<ChildProfile>()
             val progressMap = mutableMapOf<String, ChildProgress>()
+            val avatarB64Map = mutableMapOf<String, String>()
             childDocs.documents.forEach { doc ->
                 val parsed = doc.toObject(FirestoreChildBackup::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
                 if (parsed != null && parsed.name.isNotBlank()) {
                     val docId = parsed.id.ifBlank { doc.id }
+                    if (!parsed.avatarBase64.isNullOrBlank()) {
+                        avatarB64Map[docId] = parsed.avatarBase64
+                    }
                     children += ChildProfile(
                         id = docId,
                         name = parsed.name,
@@ -310,6 +319,7 @@ class FirestoreSyncRepository(private val context: Context) {
                     pages = parsed.pages.map { p ->
                         CustomStoryPage(
                             text = p["text"].orEmpty(),
+                            krioText = p["krioText"]?.takeIf { it.isNotBlank() },
                             highlightWord = p["highlightWord"].orEmpty(),
                             highlightDefinition = p["highlightDefinition"].orEmpty(),
                         )
@@ -336,6 +346,7 @@ class FirestoreSyncRepository(private val context: Context) {
                     progressByChildId = progressMap,
                     customStories = customStories,
                     customWordLists = customWordLists,
+                    avatarBase64ByChildId = avatarB64Map,
                 ),
             )
         } catch (e: CancellationException) {

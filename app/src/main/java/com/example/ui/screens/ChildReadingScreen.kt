@@ -114,6 +114,8 @@ import com.example.audio.LocalMoeAudio
 import com.example.audio.SoloVoiceRecorder
 import com.example.audio.SoundEffectType
 import com.example.audio.VoiceEngineSource
+import androidx.compose.runtime.mutableStateMapOf
+import com.example.data.AiStoryStudioGenerator
 import com.example.data.MoeStickersCatalog
 import com.example.data.MoeStory
 import com.example.data.StoryPage
@@ -220,7 +222,13 @@ fun ChildReadingScreen(
     val currentStorySp = storySizesSp[fontSizeTier.coerceIn(0, storySizesSp.lastIndex)]
 
     var readingMode by rememberSaveable(story.id) { mutableStateOf(ReadingMode.READ_ALOUD) }
+    var showKrio by rememberSaveable(story.id) { mutableStateOf(false) }
+    val krioCache = remember(story.id) { mutableStateMapOf<Int, String>() }
+    var isTranslatingKrio by remember(story.id, pageIndex) { mutableStateOf(false) }
     var visualAloudPlaying by remember(story.id, pageIndex) { mutableStateOf(false) }
+
+    val currentKrioText = currentPage.krioText ?: krioCache[pageIndex]
+    val activeCurrentText = if (showKrio && !currentKrioText.isNullOrBlank()) currentKrioText else currentPage.text
 
     var autoPlayedOnce by remember(story.id) { mutableStateOf(false) }
     var showFinishRateDialog by remember(story.id) { mutableStateOf(false) }
@@ -403,9 +411,10 @@ fun ChildReadingScreen(
                                 } else {
                                     audio.playEffect(SoundEffectType.TAP_POP)
                                     if (audio.ttsReady) {
+                                        val langTag = if (showKrio && !currentKrioText.isNullOrBlank()) "krio" else "en"
                                         audio.speakPassage(
-                                            currentPage.text,
-                                            "${story.id}_$currentPageOneBased",
+                                            activeCurrentText,
+                                            "${story.id}_${currentPageOneBased}_$langTag",
                                         )
                                     } else {
                                         visualAloudPlaying = true
@@ -554,6 +563,88 @@ fun ChildReadingScreen(
                         readingMode = nextMode
                     },
                 )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                val scopeForKrio = rememberCoroutineScope()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Surface(
+                        color = if (!showKrio) MoeNavy else MoeLavenderChip,
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .clickable(role = Role.RadioButton) {
+                                audio.stopVoice()
+                                visualAloudPlaying = false
+                                showKrio = false
+                            }
+                            .testTag("reading_lang_en"),
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.reading_lang_english),
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = if (!showKrio) Color.White else MoeInkDark,
+                            )
+                        }
+                    }
+                    Surface(
+                        color = if (showKrio) MoeNavy else MoeLavenderChip,
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .clickable(role = Role.RadioButton) {
+                                audio.stopVoice()
+                                visualAloudPlaying = false
+                                showKrio = true
+                                if (currentPage.krioText.isNullOrBlank() && krioCache[pageIndex].isNullOrBlank() && !isTranslatingKrio) {
+                                    isTranslatingKrio = true
+                                    scopeForKrio.launch {
+                                        val res = AiStoryStudioGenerator.translatePageToKrio(currentPage.text)
+                                        isTranslatingKrio = false
+                                        res.onSuccess { translated -> krioCache[pageIndex] = translated }
+                                    }
+                                }
+                            }
+                            .testTag("reading_lang_krio"),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                        ) {
+                            if (isTranslatingKrio) {
+                                CircularProgressIndicator(
+                                    color = if (showKrio) Color.White else MoeNavy,
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                            }
+                            Text(
+                                text = stringResource(R.string.reading_lang_krio),
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = if (showKrio) Color.White else MoeInkDark,
+                            )
+                        }
+                    }
+                    if (showKrio && currentKrioText.isNullOrBlank() && !isTranslatingKrio) {
+                        Text(
+                            text = stringResource(R.string.reading_krio_unavailable_hint),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MoeInkMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
             }
 
             // Horizontal swiping across story pages + independent vertical scrolling within each page
@@ -566,9 +657,15 @@ fun ChildReadingScreen(
             ) { index ->
                 val page = story.pages[index]
                 val pageSpeaking = isSpeakingOrVisualAloud && index == pageIndex
+                val resolvedDisplayText = if (showKrio) {
+                    (page.krioText ?: krioCache[index])?.takeIf { it.isNotBlank() } ?: page.text
+                } else {
+                    page.text
+                }
                 ReadingStoryPageBody(
                     story = story,
                     page = page,
+                    displayText = resolvedDisplayText,
                     pageIndex = index,
                     readingMode = readingMode,
                     currentStorySp = currentStorySp,
@@ -726,6 +823,7 @@ private fun ReadingModePill(
 private fun ReadingStoryPageBody(
     story: MoeStory,
     page: StoryPage,
+    displayText: String,
     pageIndex: Int,
     readingMode: ReadingMode,
     currentStorySp: Int,
@@ -750,7 +848,7 @@ private fun ReadingStoryPageBody(
     onAwardStar: () -> Unit,
 ) {
     val audio = LocalMoeAudio.current
-    val tokens = remember(page.text) { tokenizePassageWords(page.text) }
+    val tokens = remember(displayText) { tokenizePassageWords(displayText) }
 
     var showVocabHelper by remember(story.id, pageIndex) { mutableStateOf(false) }
     var selectedAnswer by remember(story.id, pageIndex) { mutableStateOf<String?>(null) }
@@ -759,7 +857,7 @@ private fun ReadingStoryPageBody(
 
     // Mode 1: TTS real-time highlight + fallback timer only while speaking without range callbacks
     var fallbackAloudWordIndex by remember(story.id, pageIndex) { mutableIntStateOf(-1) }
-    LaunchedEffect(isSpeaking, audio.isSynthesizingVoice, spokenRangeStart, page.text, readingMode) {
+    LaunchedEffect(isSpeaking, audio.isSynthesizingVoice, spokenRangeStart, displayText, readingMode) {
         if (
             readingMode == ReadingMode.READ_ALOUD &&
             isSpeaking &&
@@ -865,7 +963,7 @@ private fun ReadingStoryPageBody(
                     isSoloChecking = true
                     if (currentMode == SoloCheckMode.SENTENCE) {
                         val evalResult = audio.listeningEngine.evaluateSpokenSentence(
-                            targetSentence = page.text,
+                            targetSentence = displayText,
                             targetWords = tokens.map { it.cleanWord },
                             wavBytes = wavBytes,
                         )
@@ -978,7 +1076,7 @@ private fun ReadingStoryPageBody(
         wordFeedbackMessage = null
     }
 
-    var textLayoutResult by remember(page.text) { mutableStateOf<TextLayoutResult?>(null) }
+    var textLayoutResult by remember(displayText) { mutableStateOf<TextLayoutResult?>(null) }
 
     val savedFeedbackFormat = stringResource(R.string.reading_word_feedback_saved)
     val notKnownFeedbackFormat = stringResource(R.string.reading_word_feedback_not_known)
@@ -1028,6 +1126,7 @@ private fun ReadingStoryPageBody(
         ) {
             AnimatedStoryPageHero(
                 coverResId = story.coverResId ?: R.drawable.img_ola_ball_1797478454164,
+                coverFilePath = story.coverFilePath,
                 page = page,
                 storyTitle = story.title,
                 isSpeaking = isSpeaking,
@@ -1223,7 +1322,7 @@ private fun ReadingStoryPageBody(
             Spacer(modifier = Modifier.height(10.dp))
 
             val annotatedPassage = remember(
-                page.text,
+                displayText,
                 page.highlightWord,
                 readingMode,
                 activeAloudWordIndex,
@@ -1239,7 +1338,7 @@ private fun ReadingStoryPageBody(
                     var cursor = 0
                     tokens.forEach { token ->
                         if (token.startOffset > cursor) {
-                            append(page.text.substring(cursor, token.startOffset))
+                            append(displayText.substring(cursor, token.startOffset))
                         }
 
                         val isVocabHighlight = token.cleanWord.equals(page.highlightWord, ignoreCase = true)
@@ -1307,8 +1406,8 @@ private fun ReadingStoryPageBody(
                         }
                         cursor = token.endOffset
                     }
-                    if (cursor < page.text.length) {
-                        append(page.text.substring(cursor))
+                    if (cursor < displayText.length) {
+                        append(displayText.substring(cursor))
                     }
                 }
             }

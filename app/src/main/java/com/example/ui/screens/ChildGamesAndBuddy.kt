@@ -1,5 +1,9 @@
 package com.example.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -41,8 +45,10 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -54,11 +60,14 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -68,6 +77,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -75,10 +85,13 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import com.example.R
 import com.example.audio.LocalMoeAudio
+import com.example.audio.SoloVoiceRecorder
 import com.example.audio.SoundEffectType
 import com.example.data.BuddyMessage
+import kotlinx.coroutines.launch
 import com.example.data.LearningAgeTier
 import com.example.data.MoeLearningExtrasEngine
 import com.example.ui.components.AnimatedStarCounterPill
@@ -91,6 +104,8 @@ import com.example.ui.theme.MoeGoldSoft
 import com.example.ui.theme.MoeInkDark
 import com.example.ui.theme.MoeInkMuted
 import com.example.ui.theme.MoeLavenderChip
+import com.example.ui.theme.MoeMatchCoral
+import com.example.ui.theme.MoeMatchMint
 import com.example.ui.theme.MoeMilPeach
 import com.example.ui.theme.MoeNavy
 import com.example.ui.theme.MoeProgressGreen
@@ -651,11 +666,53 @@ private fun MilSegmentTab(
 fun AskMiTichaContent(
     messages: List<BuddyMessage>,
     onSendQuestion: (String) -> Unit,
+    onSendVoiceQuestion: (ByteArray) -> Unit = {},
     isBuddyThinking: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val audio = LocalMoeAudio.current
+    val voiceRecorder = remember { SoloVoiceRecorder() }
     var inputText by rememberSaveable { mutableStateOf("") }
+    var isVoiceRecording by remember { mutableStateOf(false) }
+    var voiceLevel by remember { mutableFloatStateOf(0f) }
+    var voiceHint by remember { mutableStateOf<String?>(null) }
+
+    DisposableEffect(voiceRecorder) {
+        onDispose { voiceRecorder.requestStop() }
+    }
+
+    fun startVoiceAsk() {
+        if (isVoiceRecording || isBuddyThinking) return
+        isVoiceRecording = true
+        voiceHint = null
+        audio.stopVoice()
+        scope.launch {
+            val wavResult = voiceRecorder.recordAudioWav(
+                maxRecordMs = 12_000L,
+                silenceAfterSpeechMs = 1_500L,
+                onLevelChanged = { voiceLevel = it },
+            )
+            isVoiceRecording = false
+            voiceLevel = 0f
+            val wav = wavResult.getOrNull()
+            if (wav != null && wav.isNotEmpty()) {
+                onSendVoiceQuestion(wav)
+            } else {
+                voiceHint = wavResult.exceptionOrNull()?.message
+                    ?: "I didn't hear a question. Tap the mic and speak clearly!"
+            }
+        }
+    }
+
+    val micPermLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) startVoiceAsk()
+        else voiceHint = "Allow microphone access so you can talk to MiTicha."
+    }
+
     val listState = rememberLazyListState()
     LaunchedEffect(messages.size) {
         if (messages.isNotEmpty()) {
@@ -801,6 +858,37 @@ fun AskMiTichaContent(
             }
         }
 
+        if (isVoiceRecording || voiceHint != null) {
+            Spacer(modifier = Modifier.height(6.dp))
+            Surface(
+                color = if (isVoiceRecording) MoeMatchMint.copy(alpha = 0.25f) else MoeGoldSoft,
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Mic,
+                        contentDescription = null,
+                        tint = if (isVoiceRecording) MoeNavy else MoeAmberAccent,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = if (isVoiceRecording) {
+                            stringResource(R.string.miticha_voice_listening)
+                        } else {
+                            voiceHint.orEmpty()
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MoeInkDark,
+                    )
+                }
+            }
+        }
+
         Spacer(modifier = Modifier.height(10.dp))
 
         Surface(
@@ -833,13 +921,42 @@ fun AskMiTichaContent(
                         .weight(1f)
                         .testTag("miticha_buddy_input"),
                 )
+                Spacer(modifier = Modifier.width(4.dp))
+                Surface(
+                    onClick = {
+                        if (isVoiceRecording) {
+                            voiceRecorder.requestStop()
+                        } else {
+                            val hasPerm = ContextCompat.checkSelfPermission(
+                                context,
+                                Manifest.permission.RECORD_AUDIO,
+                            ) == PackageManager.PERMISSION_GRANTED
+                            if (hasPerm) startVoiceAsk()
+                            else micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        }
+                    },
+                    color = if (isVoiceRecording) MoeMatchCoral else MoeNavy,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("miticha_voice_mic_btn"),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = if (isVoiceRecording) Icons.Rounded.Stop else Icons.Rounded.Mic,
+                            contentDescription = stringResource(
+                                if (isVoiceRecording) R.string.miticha_voice_stop else R.string.miticha_voice_mic,
+                            ),
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
                 Spacer(modifier = Modifier.width(6.dp))
                 Surface(
                     onClick = {
                         if (inputText.isNotBlank()) {
                             audio.playEffect(SoundEffectType.SPARKLE_SUCCESS)
-                        } else {
-                            audio.playEffect(SoundEffectType.TAP_POP)
                         }
                         onSendQuestion(inputText)
                         inputText = ""

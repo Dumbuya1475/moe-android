@@ -42,7 +42,9 @@ class MoeChildProgressAndExtrasTest {
     private val resetPrefsRule = object : TestWatcher() {
         override fun starting(description: Description) {
             runBlocking {
-                MoePreferencesRepository(ApplicationProvider.getApplicationContext()).resetAllPreferences()
+                val repo = MoePreferencesRepository(ApplicationProvider.getApplicationContext())
+                repo.resetAllPreferences()
+                repo.setBedtimeWindow(8, 8)
             }
         }
     }

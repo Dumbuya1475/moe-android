@@ -87,6 +87,7 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.audio.LocalMoeAudio
 import com.example.audio.SoundEffectType
+import com.example.data.BedtimeClockHelper
 import com.example.data.ChildProfile
 import com.example.data.MoeUserSession
 import com.example.ui.components.ChildAvatarThumbnail
@@ -136,6 +137,7 @@ fun ChildRoutineAndSafetyContent(
     onOpenPinSettings: () -> Unit = {},
     onGrantExtraMinutes: (String) -> Unit = {},
     onPreviewBedtime: (String) -> Unit = {},
+    onUpdateBedtimeWindow: (startHour: Int, endHour: Int) -> Unit = { _, _ -> },
     signedInEmail: String? = null,
     signedInName: String? = null,
     isCloudSyncing: Boolean = false,
@@ -759,6 +761,69 @@ fun ChildRoutineAndSafetyContent(
                             },
                             testTag = "safety_switch_bedtime",
                         )
+                        if (draftBedtimeLock) {
+                            Surface(
+                                color = MoeLavenderChip.copy(alpha = 0.55f),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("setting_bedtime_hours_card"),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Text(
+                                        text = stringResource(
+                                            R.string.setting_bedtime_window_label,
+                                            BedtimeClockHelper.formatHourLabel(session.bedtimeStartHour),
+                                            BedtimeClockHelper.formatHourLabel(session.bedtimeEndHour),
+                                        ),
+                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                        color = MoeNavy,
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        OutlinedButton(
+                                            onClick = {
+                                                val nextStart = if (session.bedtimeStartHour >= 23) 18 else session.bedtimeStartHour + 1
+                                                onUpdateBedtimeWindow(nextStart, session.bedtimeEndHour)
+                                            },
+                                            shape = RoundedCornerShape(10.dp),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 48.dp)
+                                                .testTag("bedtime_start_cycle_btn"),
+                                        ) {
+                                            Text(
+                                                text = "Start: ${BedtimeClockHelper.formatHourLabel(session.bedtimeStartHour)}",
+                                                color = MoeNavy,
+                                                maxLines = 1,
+                                            )
+                                        }
+                                        OutlinedButton(
+                                            onClick = {
+                                                val nextEnd = if (session.bedtimeEndHour >= 9) 5 else session.bedtimeEndHour + 1
+                                                onUpdateBedtimeWindow(session.bedtimeStartHour, nextEnd)
+                                            },
+                                            shape = RoundedCornerShape(10.dp),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 48.dp)
+                                                .testTag("bedtime_end_cycle_btn"),
+                                        ) {
+                                            Text(
+                                                text = "Wake: ${BedtimeClockHelper.formatHourLabel(session.bedtimeEndHour)}",
+                                                color = MoeNavy,
+                                                maxLines = 1,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         SafetySwitchCard(
                             icon = Icons.Rounded.CloudDownload,
                             title = stringResource(R.string.safety_offline_title),

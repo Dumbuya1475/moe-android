@@ -66,6 +66,7 @@ data class StoryPage(
     val choices: List<String>,
     val sceneType: StorySceneType,
     val sceneCaption: String,
+    val krioText: String? = null,
 )
 
 data class BookReview(
@@ -109,6 +110,7 @@ data class MoeStory(
     val weekLabel: String,
     val summary: String,
     @param:DrawableRes val coverResId: Int? = null,
+    val coverFilePath: String? = null,
     val pages: List<StoryPage>,
     val takeaway: String,
 ) {
@@ -165,6 +167,7 @@ object MoeStoryCatalog {
                     choices = listOf("courtyard", "library", "river"),
                     sceneType = StorySceneType.OLA_KICKING,
                     sceneCaption = "Ola juggles the ball across the yard",
+                    krioText = "Afta skul, Ola ron go na di brayt yad wit in rɛd-ɛn-gold bɔl, ɛn i de tap am fayn frɔm lɛf fut to rayt fut.",
                 ),
                 StoryPage(
                     text = "With one mighty kick, the ball soared over the fence and bounced straight into Mama Bintu's ripe tomato garden!",
@@ -175,6 +178,7 @@ object MoeStoryCatalog {
                     choices = listOf("soared", "crawled", "slept"),
                     sceneType = StorySceneType.OLA_GARDEN_CRASH,
                     sceneCaption = "Whoa! The ball lands in the tomato garden",
+                    krioText = "Wit wan big kik, di bɔl flay hay oba di fɛns ɛn go bawns tret insay Mama Bintu in rayp tamatiz gadin!",
                 ),
                 StoryPage(
                     text = "Ola felt nervous, yet he walked straight to Mama Bintu's door, told the truth, and helped prop up the leaning vines.",
@@ -185,6 +189,7 @@ object MoeStoryCatalog {
                     choices = listOf("truth", "secret", "riddle"),
                     sceneType = StorySceneType.OLA_TRUTH_COURAGE,
                     sceneCaption = "Ola tells the truth and helps water the vines",
+                    krioText = "Ola bin de fred smɔl, bɔt i waka tret go na Mama Bintu in domɔt, tɛl di tru, ɛn ɛp fɔ es di tamatiz tik dɛn.",
                 ),
                 StoryPage(
                     text = "Mama Bintu smiled warmly and cheered from her porch as Ola passed the ball back and forth with his friends before dusk.",
@@ -195,6 +200,7 @@ object MoeStoryCatalog {
                     choices = listOf("passed", "hid", "dropped"),
                     sceneType = StorySceneType.OLA_TEAM_PASSING,
                     sceneCaption = "Teamwork passes toward the goal",
+                    krioText = "Mama Bintu smayl swit wan ɛn chia frɔm in piaz we Ola de pas di bɔl bak ɛn fɔd wit in padi dɛn bifo ivin.",
                 ),
             ),
             takeaway = "Honesty fixes mistakes fast—and passing the ball makes every game twice as joyful.",
@@ -229,6 +235,7 @@ object MoeStoryCatalog {
                     choices = listOf("trotted", "swam", "flew"),
                     sceneType = StorySceneType.DOG_TROTTING,
                     sceneCaption = "Trotting happily with a tasty bone",
+                    krioText = "Wan kol aftanun, wan gladi brawn dɔg de waka kwik-kwik na di rod wit wan big swit bon na in mɔt.",
                 ),
                 StoryPage(
                     text = "As he stepped onto the narrow wooden footbridge, he peered into the clear stream and saw his own reflection holding a bone too!",
@@ -239,6 +246,7 @@ object MoeStoryCatalog {
                     choices = listOf("reflection", "umbrella", "backpack"),
                     sceneType = StorySceneType.DOG_BRIDGE_REFLECTION,
                     sceneCaption = "Seeing a mirror reflection in the stream",
+                    krioText = "We i tinap na di smɔl tik brij, i luk insay di klia wata ɛn si in yon shado de ol bon tu!",
                 ),
                 StoryPage(
                     text = "Thinking it was another dog with an even bigger treat, he opened his jaws to bark—SPLASH! His own bone tumbled into the river.",
@@ -249,6 +257,7 @@ object MoeStoryCatalog {
                     choices = listOf("tumbled", "floated", "sang"),
                     sceneType = StorySceneType.DOG_SPLASH_RIPPLE,
                     sceneCaption = "Splash! Ripples spread as the bone drops",
+                    krioText = "I tink se na ɔda dɔg wit biga bon, so i opin in mɔt fɔ bak—SPLASH! In yon bon fɔdɔm na di riva.",
                 ),
                 StoryPage(
                     text = "Watching the ripples fade, the dog trotted home wiser: being thankful for what you already have keeps your treasure safe.",
@@ -259,6 +268,7 @@ object MoeStoryCatalog {
                     choices = listOf("thankful", "greedy", "sleepy"),
                     sceneType = StorySceneType.DOG_GRATEFUL_HOME,
                     sceneCaption = "Walking home wiser under warm evening stars",
+                    krioText = "We i luk di wata de sɛtul, di dɔg go om wit sɛns: fɔ tɛl tɛnki fɔ watin yu gɛt de kip yu gudin sef.",
                 ),
             ),
             takeaway = "Greed makes us lose what is right in front of us—gratitude keeps our hearts rich.",
@@ -293,6 +303,7 @@ object MoeStoryCatalog {
                     choices = listOf("shimmering", "broken", "heavy"),
                     sceneType = StorySceneType.ANANSI_GOLDEN_POT,
                     sceneCaption = "A shimmering clay pot glows along the trail",
+                    krioText = "Ali wan brayt mɔnin, Anansi bin de kari wan kle pɔt we de shayn na di bush rod, de wɔnda watin de insay.",
                 ),
                 StoryPage(
                     text = "Samba the chimp looked down from the high branch. He saw his friends near the riverbank. \"Luk watin ar fen!\" he called happily in Krio.",
@@ -303,6 +314,7 @@ object MoeStoryCatalog {
                     choices = listOf("riverbank", "mountain", "classroom"),
                     sceneType = StorySceneType.ANANSI_RIVERBANK,
                     sceneCaption = "Samba spots Anansi beside the riverbank",
+                    krioText = "Samba di chimp luk dɔng frɔm di hay branch. I si in padi dɛn na di wata-say. \"Luk watin ar fen!\" i ala gladi wan.",
                 ),
                 StoryPage(
                     text = "Hare hopped over the sunlit grass to meet them. Whenever anyone spoke a kind word near the pot, warm roasted corn and sweet mangoes appeared!",
@@ -313,6 +325,7 @@ object MoeStoryCatalog {
                     choices = listOf("kind", "loud", "sleepy"),
                     sceneType = StorySceneType.ANANSI_MANGO_CORN,
                     sceneCaption = "Kind words fill the pot with sweet mangoes",
+                    krioText = "Rabit jomp oba di gras fɔ mit dɛn. Ɛnitɛm pɔsin tɔk swit wɔd na di pɔt, ros kɔn ɛn swit mangro kɔmɔt!",
                 ),
                 StoryPage(
                     text = "At first Anansi wanted to hide the magic pot all to himself, so he tied it tight with rope and tried climbing the tall silk-cotton tree.",
@@ -323,6 +336,7 @@ object MoeStoryCatalog {
                     choices = listOf("rope", "leaf", "spoon"),
                     sceneType = StorySceneType.ANANSI_ROPE_TREE,
                     sceneCaption = "Climbing the tall tree with a knotted rope",
+                    krioText = "Fɔs, Anansi bin want ayd di majik pɔt fɔ insɛf nɔmɔ, so i tay am tayt wit rop ɛn tray klem di tɔl kɔtin tri.",
                 ),
                 StoryPage(
                     text = "His friends cheered him down and shared their picnic together. The magic pot glowed twice as bright when everyone ate and laughed as one family.",
@@ -333,6 +347,7 @@ object MoeStoryCatalog {
                     choices = listOf("family", "shadow", "cloud"),
                     sceneType = StorySceneType.ANANSI_FAMILY_FEAST,
                     sceneCaption = "The pot glows bright for the shared feast",
+                    krioText = "In padi dɛn kɔl am kɔm dɔng ɛn dɛn ɔl it togɛda. Di pɔt shayn tu tɛm braita we ɔlman laf lɛk wan fambul.",
                 ),
             ),
             takeaway = "Kind words and sharing turn small surprises into big joy for everyone.",
@@ -564,6 +579,7 @@ object MoeStoryCatalog {
                     choices = listOf("arranged", "tossed", "hidden"),
                     sceneType = StorySceneType.MATH_MUFFIN_GRID,
                     sceneCaption = "Visual math: 2 neat rows of 4 muffins = 8",
+                    krioText = "MiTicha kari wan wam baskɛt tret frɔm di bekri. Insay de, 8 swit kek bin layn fayn na tu layn we gɛt 4 each.",
                 ),
                 StoryPage(
                     text = "Four hungry friends gathered on the checkered blanket: Leo, MiTicha, Rabbit, and Fox. 'How do we make sure everyone gets the exact same share?' asked Fox.",
@@ -574,6 +590,7 @@ object MoeStoryCatalog {
                     choices = listOf("share", "plate", "hat"),
                     sceneType = StorySceneType.MATH_BLANKET_FRIENDS,
                     sceneCaption = "4 empty plates waiting on the picnic blanket",
+                    krioText = "Fo padi we angri gɛda na di blangkɛt: Leo, MiTicha, Rabit ɛn Fɔks. Fɔks aks se, 'Aw wi go sheb am ikwal?'",
                 ),
                 StoryPage(
                     text = "MiTicha handed out 1 muffin to each friend, leaving 4 in the basket. Then she handed out 1 more to each friend until the basket was empty.",
@@ -584,6 +601,7 @@ object MoeStoryCatalog {
                     choices = listOf("empty", "full", "sticky"),
                     sceneType = StorySceneType.MATH_ONE_EACH,
                     sceneCaption = "Sharing round by round: 8 - 4 = 4, then 0 left",
+                    krioText = "MiTicha gi wan-wan kek to ɔlman, so 4 lɛf. Dɛn i gi wan-wan bak te di baskɛt dɔn.",
                 ),
                 StoryPage(
                     text = "Everyone counted their plates: 2 muffins each! Four groups of 2 make 8, and sharing fairly made every bite taste twice as sweet.",
@@ -594,6 +612,7 @@ object MoeStoryCatalog {
                     choices = listOf("fairly", "quietly", "slowly"),
                     sceneType = StorySceneType.MATH_SHARING_FAIRLY,
                     sceneCaption = "4 friends x 2 muffins each = 8!",
+                    krioText = "Ɔlman kɔnt in plet: 2 kek each! Fo grup we gɛt 2 mek 8, ɛn fɔ sheb fayn mek di it swit plɛnti.",
                 ),
             ),
             takeaway = "Division is simply sharing equally—8 shared among 4 gives 2 to each.",

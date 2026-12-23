@@ -386,7 +386,7 @@ class MoeViewModel(
             controls.update {
                 it.copy(
                     isBedtimePreviewForced = false,
-                    bedtimeParentUnlocked = false,
+                    bedtimeParentUnlocked = it.bedtimeParentUnlocked,
                 )
             }
         }
@@ -615,6 +615,59 @@ class MoeViewModel(
         }
     }
 
+    fun askMiTichaWithAudio(wavBytes: ByteArray) {
+        if (wavBytes.isEmpty() || controls.value.isBuddyThinking) return
+        val now = System.currentTimeMillis()
+        val userMsg = BuddyMessage(
+            id = "u_voice_$now",
+            fromBuddy = false,
+            text = "Spoken question",
+        )
+        val buddyId = "b_voice_${now + 1}"
+        val placeholder = BuddyMessage(
+            id = buddyId,
+            fromBuddy = true,
+            text = "",
+            isSampleNotice = false,
+        )
+        val activeChild = uiState.value.session.activeChild
+        controls.update {
+            it.copy(
+                isBuddyThinking = true,
+                buddyMessages = it.buddyMessages + userMsg + placeholder,
+            )
+        }
+        viewModelScope.launch {
+            try {
+                val result = buddyRepository.askWithAudio(
+                    wavBytes = wavBytes,
+                    childAge = activeChild?.age ?: 7,
+                    childName = activeChild?.firstName,
+                )
+                val replyText = result.getOrElse { err ->
+                    "I couldn't hear that clearly (${err.localizedMessage ?: "check internet"}). Tap the mic and try again!"
+                }
+                controls.update { state ->
+                    state.copy(
+                        buddyMessages = state.buddyMessages.map { m ->
+                            if (m.id == buddyId) m.copy(text = replyText) else m
+                        },
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } finally {
+                controls.update { it.copy(isBuddyThinking = false) }
+            }
+        }
+    }
+
+    fun setBedtimeWindow(startHour: Int, endHour: Int) {
+        viewModelScope.launch {
+            repository.setBedtimeWindow(startHour, endHour)
+        }
+    }
+
     fun openContentStudio() {
         controls.update { it.copy(isContentStudioOpen = true, isMenuOpen = false) }
     }
@@ -657,11 +710,36 @@ class MoeViewModel(
                 signedInEmail = syncRepository?.currentUserEmail,
                 signedInName = syncRepository?.currentUserDisplayName,
                 cloudSyncMessage = if (syncRepository?.currentUserUid != null) {
-                    "Signed in! Tap Back Up or Restore anytime."
+                    "Signed in! Auto-sync is ready whenever you're online."
                 } else {
                     "Offline mode active."
                 },
             )
+        }
+        onNetworkAvailableAutoSync()
+    }
+
+    fun onNetworkAvailableAutoSync() {
+        val repo = syncRepository ?: return
+        if (repo.currentUserUid == null) return
+        if (controls.value.isCloudSyncing) return
+        val session = uiState.value.session
+        if (!session.hasPendingCloudSync) return
+        viewModelScope.launch {
+            controls.update { it.copy(isCloudSyncing = true, cloudSyncMessage = "Auto-syncing changes…") }
+            val result = repo.uploadFamilyBackup(session)
+            if (result.isSuccess) {
+                repository.setPendingCloudSync(false)
+            }
+            controls.update { state ->
+                state.copy(
+                    isCloudSyncing = false,
+                    cloudSyncMessage = result.fold(
+                        onSuccess = { count -> "Auto-synced $count item(s) to cloud." },
+                        onFailure = { "Changes saved offline — will retry online." },
+                    ),
+                )
+            }
         }
     }
 
@@ -674,6 +752,9 @@ class MoeViewModel(
         viewModelScope.launch {
             controls.update { it.copy(isCloudSyncing = true, cloudSyncMessage = "Backing up family progress…") }
             val result = repo.uploadFamilyBackup(uiState.value.session)
+            if (result.isSuccess) {
+                repository.setPendingCloudSync(false)
+            }
             controls.update { state ->
                 state.copy(
                     isCloudSyncing = false,
@@ -718,7 +799,10 @@ class MoeViewModel(
         val repo = syncRepository ?: return
         if (repo.currentUserUid != null) {
             viewModelScope.launch {
-                repo.uploadFamilyBackup(uiState.value.session)
+                val res = repo.uploadFamilyBackup(uiState.value.session)
+                if (res.isSuccess) {
+                    repository.setPendingCloudSync(false)
+                }
             }
         }
     }

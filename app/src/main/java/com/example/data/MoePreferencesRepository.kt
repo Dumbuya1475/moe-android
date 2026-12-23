@@ -108,6 +108,7 @@ data class MoeUserSession(
     val bedtimeEndHour: Int = 6,
     val customStories: List<CustomStory> = emptyList(),
     val customWordLists: List<CustomWordList> = emptyList(),
+    val hasPendingCloudSync: Boolean = false,
 ) {
     fun isStoryOwned(story: MoeStory): Boolean =
         story.isFree || hasActiveTermPass || story.id in purchasedStoryIds
@@ -174,6 +175,7 @@ class MoePreferencesRepository(private val context: Context) {
         val BEDTIME_END_HOUR = intPreferencesKey("bedtime_end_hour")
         val CUSTOM_STORIES_JSON = stringPreferencesKey("custom_stories_json")
         val CUSTOM_WORD_LISTS_JSON = stringPreferencesKey("custom_word_lists_json")
+        val PENDING_CLOUD_SYNC = booleanPreferencesKey("pending_cloud_sync")
     }
 
     val sessionFlow: Flow<MoeUserSession> = context.moeDataStore.data
@@ -209,6 +211,7 @@ class MoePreferencesRepository(private val context: Context) {
                 bedtimeEndHour = prefs[Keys.BEDTIME_END_HOUR] ?: 6,
                 customStories = decodeCustomStories(prefs[Keys.CUSTOM_STORIES_JSON]),
                 customWordLists = decodeCustomWordLists(prefs[Keys.CUSTOM_WORD_LISTS_JSON]),
+                hasPendingCloudSync = prefs[Keys.PENDING_CLOUD_SYNC] ?: false,
             )
         }
 
@@ -262,6 +265,7 @@ class MoePreferencesRepository(private val context: Context) {
         childId: String,
         transform: (ChildProgress) -> ChildProgress,
     ) {
+        prefs[Keys.PENDING_CLOUD_SYNC] = true
         val all = decodeChildProgressMap(prefs[Keys.CHILD_PROGRESS_JSON]).toMutableMap()
         val current = all[childId] ?: ChildProgress()
         val today = todayDayKey()
@@ -651,6 +655,13 @@ class MoePreferencesRepository(private val context: Context) {
         context.moeDataStore.edit { prefs ->
             prefs[Keys.BEDTIME_START_HOUR] = startHour.coerceIn(0, 23)
             prefs[Keys.BEDTIME_END_HOUR] = endHour.coerceIn(0, 23)
+            prefs[Keys.PENDING_CLOUD_SYNC] = true
+        }
+    }
+
+    suspend fun setPendingCloudSync(pending: Boolean) {
+        context.moeDataStore.edit { prefs ->
+            prefs[Keys.PENDING_CLOUD_SYNC] = pending
         }
     }
 
@@ -690,6 +701,7 @@ class MoePreferencesRepository(private val context: Context) {
             val updated = listOf(newChild) + current
             prefs[Keys.CHILDREN_JSON] = encodeChildren(updated)
             prefs[Keys.ONBOARDING_DONE] = true
+            prefs[Keys.PENDING_CLOUD_SYNC] = true
         }
     }
 
@@ -720,6 +732,7 @@ class MoePreferencesRepository(private val context: Context) {
                 }
             }
             prefs[Keys.CHILDREN_JSON] = encodeChildren(updated)
+            prefs[Keys.PENDING_CLOUD_SYNC] = true
         }
     }
 
@@ -747,6 +760,7 @@ class MoePreferencesRepository(private val context: Context) {
                 }
             }
             prefs[Keys.CHILDREN_JSON] = encodeChildren(updated)
+            prefs[Keys.PENDING_CLOUD_SYNC] = true
         }
     }
 
@@ -1259,6 +1273,7 @@ class MoePreferencesRepository(private val context: Context) {
             val current = decodeCustomStories(prefs[Keys.CUSTOM_STORIES_JSON])
             val updated = listOf(story) + current.filterNot { it.id == story.id }
             prefs[Keys.CUSTOM_STORIES_JSON] = encodeCustomStories(updated)
+            prefs[Keys.PENDING_CLOUD_SYNC] = true
         }
     }
 
@@ -1266,6 +1281,7 @@ class MoePreferencesRepository(private val context: Context) {
         context.moeDataStore.edit { prefs ->
             val current = decodeCustomStories(prefs[Keys.CUSTOM_STORIES_JSON])
             prefs[Keys.CUSTOM_STORIES_JSON] = encodeCustomStories(current.filterNot { it.id == storyId })
+            prefs[Keys.PENDING_CLOUD_SYNC] = true
         }
     }
 
@@ -1280,6 +1296,7 @@ class MoePreferencesRepository(private val context: Context) {
             val current = decodeCustomWordLists(prefs[Keys.CUSTOM_WORD_LISTS_JSON])
             val updated = listOf(normalized) + current.filterNot { it.id == normalized.id }
             prefs[Keys.CUSTOM_WORD_LISTS_JSON] = encodeCustomWordLists(updated)
+            prefs[Keys.PENDING_CLOUD_SYNC] = true
         }
     }
 
@@ -1287,15 +1304,23 @@ class MoePreferencesRepository(private val context: Context) {
         context.moeDataStore.edit { prefs ->
             val current = decodeCustomWordLists(prefs[Keys.CUSTOM_WORD_LISTS_JSON])
             prefs[Keys.CUSTOM_WORD_LISTS_JSON] = encodeCustomWordLists(current.filterNot { it.id == listId })
+            prefs[Keys.PENDING_CLOUD_SYNC] = true
         }
     }
 
     suspend fun mergeCloudBackup(snapshot: CloudBackupSnapshot) {
+        val decodedAvatarPaths = withContext(Dispatchers.IO) {
+            snapshot.avatarBase64ByChildId.mapNotNull { (childId, b64) ->
+                val savedPath = AvatarSyncHelper.saveAvatarBase64ToFile(context, childId, b64)
+                if (savedPath != null) childId to savedPath else null
+            }.toMap()
+        }
         context.moeDataStore.edit { prefs ->
             val localChildren = decodeChildren(prefs[Keys.CHILDREN_JSON]).associateBy { it.id }.toMutableMap()
             snapshot.children.forEach { remote ->
                 val existing = localChildren[remote.id]
-                localChildren[remote.id] = remote.copy(avatarFilePath = existing?.avatarFilePath)
+                val resolvedAvatar = decodedAvatarPaths[remote.id] ?: existing?.avatarFilePath
+                localChildren[remote.id] = remote.copy(avatarFilePath = resolvedAvatar)
             }
             if (localChildren.isNotEmpty()) {
                 prefs[Keys.CHILDREN_JSON] = encodeChildren(localChildren.values.sortedByDescending { it.createdAt })
@@ -1341,12 +1366,16 @@ class MoePreferencesRepository(private val context: Context) {
             }
 
             val localStories = decodeCustomStories(prefs[Keys.CUSTOM_STORIES_JSON]).associateBy { it.id }.toMutableMap()
-            snapshot.customStories.forEach { remote -> localStories[remote.id] = remote }
+            snapshot.customStories.forEach { remote ->
+                val existingCover = localStories[remote.id]?.coverFilePath
+                localStories[remote.id] = remote.copy(coverFilePath = remote.coverFilePath ?: existingCover)
+            }
             prefs[Keys.CUSTOM_STORIES_JSON] = encodeCustomStories(localStories.values.sortedByDescending { it.createdAt })
 
             val localLists = decodeCustomWordLists(prefs[Keys.CUSTOM_WORD_LISTS_JSON]).associateBy { it.id }.toMutableMap()
             snapshot.customWordLists.forEach { remote -> localLists[remote.id] = remote }
             prefs[Keys.CUSTOM_WORD_LISTS_JSON] = encodeCustomWordLists(localLists.values.sortedByDescending { it.createdAt })
+            prefs[Keys.PENDING_CLOUD_SYNC] = false
         }
     }
 
@@ -1366,6 +1395,7 @@ class MoePreferencesRepository(private val context: Context) {
                                 add(
                                     CustomStoryPage(
                                         text = text,
+                                        krioText = po.optString("krioText", "").trim().ifBlank { null },
                                         highlightWord = po.optString("highlightWord", ""),
                                         highlightDefinition = po.optString("highlightDefinition", ""),
                                     ),
@@ -1386,6 +1416,7 @@ class MoePreferencesRepository(private val context: Context) {
                                 summary = obj.optString("summary", ""),
                                 takeaway = obj.optString("takeaway", "Reading together builds strong minds!"),
                                 pages = pages,
+                                coverFilePath = obj.optString("coverFilePath", "").trim().ifBlank { null },
                                 createdAt = obj.optLong("createdAt", System.currentTimeMillis()),
                             ),
                         )
@@ -1403,6 +1434,7 @@ class MoePreferencesRepository(private val context: Context) {
                 pagesArr.put(
                     JSONObject().apply {
                         put("text", p.text)
+                        put("krioText", p.krioText ?: "")
                         put("highlightWord", p.highlightWord)
                         put("highlightDefinition", p.highlightDefinition)
                     },
@@ -1417,6 +1449,7 @@ class MoePreferencesRepository(private val context: Context) {
                     put("summary", s.summary)
                     put("takeaway", s.takeaway)
                     put("pages", pagesArr)
+                    put("coverFilePath", s.coverFilePath ?: "")
                     put("createdAt", s.createdAt)
                 },
             )

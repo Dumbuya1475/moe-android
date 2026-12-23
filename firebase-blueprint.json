@@ -36,6 +36,7 @@
         "completedStoryIds": { "type": "array", "maxItems": 200 },
         "completedWordPackIds": { "type": "array", "maxItems": 100 },
         "unlockedStickerIds": { "type": "array", "maxItems": 200 },
+        "avatarBase64": { "type": "string", "maxLength": 75000 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },

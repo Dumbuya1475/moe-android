@@ -5,6 +5,7 @@ import java.util.UUID
 
 data class CustomStoryPage(
     val text: String,
+    val krioText: String? = null,
     val highlightWord: String = "",
     val highlightDefinition: String = "",
 )
@@ -17,6 +18,7 @@ data class CustomStory(
     val summary: String = "",
     val takeaway: String = "Reading together builds strong minds!",
     val pages: List<CustomStoryPage>,
+    val coverFilePath: String? = null,
     val createdAt: Long = System.currentTimeMillis(),
 ) {
     fun toMoeStory(): MoeStory {
@@ -35,6 +37,7 @@ data class CustomStory(
                 }
             StoryPage(
                 text = p.text.trim(),
+                krioText = p.krioText?.trim()?.takeIf { it.isNotEmpty() },
                 highlightWord = highlight,
                 highlightDefinition = def,
                 questionPromptPrefix = "Which word did we learn on page ${idx + 1}?",
@@ -65,6 +68,7 @@ data class CustomStory(
             weekLabel = "Family",
             summary = summary.trim().ifBlank { mappedPages.first().text.take(96) },
             coverResId = R.drawable.img_ola_ball_1797478454164,
+            coverFilePath = coverFilePath?.takeIf { it.isNotBlank() },
             pages = mappedPages,
             takeaway = takeaway.trim().ifBlank { "Reading together builds strong minds!" },
         )

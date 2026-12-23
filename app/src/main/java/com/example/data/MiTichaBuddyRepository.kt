@@ -36,6 +36,12 @@ interface MiTichaBuddyRepository {
     ): Flow<String> = flow {
         emit(replyTo(question))
     }
+
+    suspend fun askWithAudio(
+        wavBytes: ByteArray,
+        childAge: Int = 7,
+        childName: String? = null,
+    ): Result<String> = Result.failure(UnsupportedOperationException("Voice input needs live AI."))
 }
 
 private const val BUDDY_TAG = "MiTichaGemini"
@@ -131,6 +137,60 @@ class GeminiMiTichaBuddyRepository : MiTichaBuddyRepository {
                     emit(piece)
                 }
             }
+        }
+    }
+
+    override suspend fun askWithAudio(
+        wavBytes: ByteArray,
+        childAge: Int,
+        childName: String?,
+    ): Result<String> {
+        if (wavBytes.isEmpty()) {
+            return Result.failure(IllegalArgumentException("No voice recording captured."))
+        }
+        val promptContent = content {
+            inlineData(wavBytes, "audio/wav")
+            text(
+                "Listen carefully to the child's spoken question in English or Sierra Leone Krio. " +
+                    "Reply warmly in 2 to 3 short child-safe sentences starting directly with your helpful answer. " +
+                    "If the audio is unclear or silent, kindly ask them to tap the mic and say their question again.",
+            )
+        }
+        return try {
+            val primary = buildModel(BUDDY_PRIMARY_MODEL, ThinkingLevel.LOW, childAge, childName)
+            val reply = withTimeout(BUDDY_PRIMARY_TIMEOUT_MS) {
+                primary.generateContent(promptContent).text.orEmpty().trim()
+            }
+            if (reply.isNotBlank()) Result.success(reply)
+            else Result.failure(IllegalStateException("I didn't catch that. Try again!"))
+        } catch (e: TimeoutCancellationException) {
+            currentCoroutineContext().ensureActive()
+            tryAudioFallback(promptContent, childAge, childName)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (!isTransient(e)) return Result.failure(e)
+            tryAudioFallback(promptContent, childAge, childName)
+        }
+    }
+
+    private suspend fun tryAudioFallback(
+        promptContent: com.google.firebase.ai.type.Content,
+        childAge: Int,
+        childName: String?,
+    ): Result<String> {
+        return try {
+            val fallback = buildModel(BUDDY_FALLBACK_MODEL, ThinkingLevel.MINIMAL, childAge, childName)
+            val reply = withTimeout(BUDDY_FALLBACK_TIMEOUT_MS) {
+                fallback.generateContent(promptContent).text.orEmpty().trim()
+            }
+            if (reply.isNotBlank()) Result.success(reply)
+            else Result.failure(IllegalStateException("I didn't catch that. Try again!"))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(BUDDY_TAG, "MiTicha voice fallback failed", e)
+            Result.failure(e)
         }
     }
 

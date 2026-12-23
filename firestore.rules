@@ -38,7 +38,8 @@ service cloud.firestore {
         && (!('practiceSpellingWords' in data) || (data.practiceSpellingWords is list && data.practiceSpellingWords.size() <= 250))
         && (!('completedStoryIds' in data) || (data.completedStoryIds is list && data.completedStoryIds.size() <= 200))
         && (!('completedWordPackIds' in data) || (data.completedWordPackIds is list && data.completedWordPackIds.size() <= 100))
-        && (!('unlockedStickerIds' in data) || (data.unlockedStickerIds is list && data.unlockedStickerIds.size() <= 200));
+        && (!('unlockedStickerIds' in data) || (data.unlockedStickerIds is list && data.unlockedStickerIds.size() <= 200))
+        && (!('avatarBase64' in data) || (data.avatarBase64 is string && data.avatarBase64.size() <= 75000));
     }
 
     function isValidCustomStory(data) {

@@ -1,5 +1,7 @@
 package com.example
 
+import android.net.ConnectivityManager
+import android.net.Network
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -14,6 +16,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -71,6 +74,19 @@ class MainActivity : ComponentActivity() {
                 voicePromptsEnabled = uiState.session.voicePromptsEnabled,
             )
 
+            DisposableEffect(applicationContext, viewModel) {
+                val cm = applicationContext.getSystemService(ConnectivityManager::class.java)
+                val callback = object : ConnectivityManager.NetworkCallback() {
+                    override fun onAvailable(network: Network) {
+                        viewModel.onNetworkAvailableAutoSync()
+                    }
+                }
+                runCatching { cm?.registerDefaultNetworkCallback(callback) }
+                onDispose {
+                    runCatching { cm?.unregisterNetworkCallback(callback) }
+                }
+            }
+
             CompositionLocalProvider(LocalMoeAudio provides audioController) {
                 MoeTheme {
                     AnimatedContent(
@@ -121,6 +137,7 @@ class MainActivity : ComponentActivity() {
                                         viewModel.grantExtraDailyMinutes(childId, 10)
                                     },
                                     onPreviewBedtime = viewModel::previewBedtimeScreen,
+                                    onUpdateBedtimeWindow = viewModel::setBedtimeWindow,
                                     onRemoveChild = viewModel::removeChildProfile,
                                     onToggleBookmark = viewModel::toggleBookmark,
                                     onOpenStory = viewModel::openStory,
@@ -217,6 +234,7 @@ class MainActivity : ComponentActivity() {
                                     onGrantExtraMinutes = { viewModel.grantExtraDailyMinutes() },
                                     onRemovePracticeWord = viewModel::removePracticeWord,
                                     onAskMiTicha = viewModel::askMiTicha,
+                                    onAskMiTichaWithAudio = viewModel::askMiTichaWithAudio,
                                     onOpenMenu = viewModel::openMenu,
                                     onCloseMenu = viewModel::closeMenu,
                                     onSwitchToParent = viewModel::requestSwitchToParent,
